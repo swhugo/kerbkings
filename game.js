@@ -1,0 +1,550 @@
+// Kerb Kings: menus, racing, cameras, sound
+(() => {
+  const $ = s => document.querySelector(s), { CARS, DRIVERS, TRACKS, CAREER, UPGRADES, clamp } = P;
+  const menu = $('#menu'), over = $('#over'), box = $('#over>div');
+  const fmt = t => t == null ? '–' : `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
+  const cr = n => n.toLocaleString('en') + ' cr', nth = n => n + (['st', 'nd', 'rd'][n - 1] || 'th');
+  const COLORS = ['#e8b820', '#d8322a', '#e8742a', '#2f8f83', '#3a62b5', '#6b3fa0', '#e07ba0', '#3c8a4a', '#f0ece2', '#23262b'];
+  const LEAGUES = [
+    { id: 0, name: 'Rookie', text: 'Slow cars, friendly drivers', prize: 1800, cars: [0, 7, 1, 0, 0], skill: [.7, .84] },
+    { id: 1, name: 'Pro', text: 'You need a stronger car', prize: 4500, cars: [2, 3, 9, 10, 8], skill: [.8, .92] },
+    { id: 2, name: 'Elite', text: 'Race cars, no mercy', prize: 11000, cars: [5, 4, 11, 6, 5], skill: [.86, .96] }];
+  const SHARE = [1, .6, .4, .28, .2, .15], POINTS = [10, 7, 5, 3, 2, 1], LIST = [...CARS].sort((a, b) => a.price - b.price), VIEWS = ['Behind the car', 'Cockpit', 'Front bumper'];
+  const DRIFT = [['Gold', 3000, 3000], ['Silver', 1500, 1500], ['Bronze', 500, 800]], DRIFT_TIME = 90;
+  const MEDALS = [['Gold', 1, 3000], ['Silver', 1.06, 1500], ['Bronze', 1.14, 800]];
+
+  // ---------- saved game ----------
+  let save = { cr: 2000, owned: { pico: { up: {}, color: '#e8b820' } }, cur: 'pico', medals: {}, best: {}, ghost: {}, cups: {}, drift: {}, sound: true, driver: 'mira', cam: 0, custom: [], career: {} };
+  try { save = Object.assign(save, JSON.parse(localStorage.kerbkings || '{}')); } catch { }
+  const store = () => { try { localStorage.kerbkings = JSON.stringify(save); } catch { } };
+  const SKILLS = DRIVERS.slice(); // the built-in drivers, their skills can be used for your own drivers
+  const useSkill = (d, id) => { const k = SKILLS.find(s => s.id === id) || SKILLS[0]; d.skill = k.id; d.perk = k.perk; d.b = k.b; return d; };
+  save.custom.forEach(d => DRIVERS.push(useSkill(d, d.skill)));
+  const driverOf = id => DRIVERS.find(d => d.id === id) || DRIVERS[0], carOf = id => CARS.find(c => c.id === id), mine = () => save.owned[save.cur];
+
+  // ---------- graphics ----------
+  const renderer = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: true });
+  renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.setScissorTest(true);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  const pm = new THREE.PMREMGenerator(renderer);
+  const envs = {};
+  function envOf(theme, t) { const k = theme + t; if (envs[k]) return envs[k]; const s = new THREE.Scene(); s.add(World.sky(World.palette(World.THEMES[theme], t))); const g = new THREE.Mesh(new THREE.CircleGeometry(2000, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(World.THEMES[theme].land).multiplyScalar(1 - .8 * t) })); g.rotation.x = -Math.PI / 2; g.position.y = -30; s.add(g); return envs[k] = pm.fromScene(s, 0, 1, 3000).texture; }
+  const mkCam = () => new THREE.PerspectiveCamera(62, 1, .25, 5200);
+
+  // showroom
+  const room = new THREE.Scene(), roomCam = mkCam(); room.background = new THREE.Color('#2a2e35'); room.fog = new THREE.Fog('#2a2e35', 12, 34);
+  {
+    const s = new THREE.Scene(); s.background = new THREE.Color('#3a3f47'); const lm = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 4.8, 4.5) });
+    for (const x of [-3, 0, 3]) { const m = new THREE.Mesh(new THREE.BoxGeometry(1, .1, 9), lm); m.position.set(x, 5, 0); s.add(m); } room.environment = pm.fromScene(s, .03).texture;
+    const f = new THREE.Mesh(new THREE.CircleGeometry(40, 48), Models.std('#2a2e35', .6, .1)); f.rotation.x = -Math.PI / 2; f.receiveShadow = true; room.add(f);
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.4, .12, 64), Models.std('#7d8187', .5)); ring.position.y = .06; ring.receiveShadow = true; room.add(ring);
+    for (let i = 0; i < 40; i++) { const a = i / 40 * 6.283, m = new THREE.Mesh(new THREE.BoxGeometry(.3, .1, .55), Models.std(i % 2 ? '#d8322a' : '#f4f1e8', .6)); m.position.set(Math.cos(a) * 3.6, .05, Math.sin(a) * 3.6); m.rotation.y = -a; room.add(m); }
+    const l = new THREE.SpotLight('#fff3df', .9, 30, .6, .6, 1); l.position.set(5, 9, 6); l.castShadow = true; l.shadow.mapSize.set(1024, 1024); l.shadow.bias = -.0005; room.add(l, l.target);
+  }
+  const table = new THREE.Group(); table.position.y = .12; room.add(table); let shown = '';
+  function show(id, color, dr = save.driver) { const k = id + color + dr; if (k === shown) return; shown = k; table.clear(); table.add(Models.car(carOf(id).shape, color)); const p = Models.person(driverOf(dr)); p.position.set(.9, 0, 1.75); p.rotation.y = -Math.PI / 2; table.add(p); }
+  // small pictures of cars and drivers for the menus, each drawn once
+  const pics = {};
+  function pic(kind, id) {
+    if (pics[id]) return pics[id];
+    const o = kind === 'car' ? Models.car(carOf(id).shape, save.owned[id] ? save.owned[id].color : carOf(id).color) : Models.person(driverOf(id)), cam = new THREE.PerspectiveCamera(kind === 'car' ? 19 : 24, 1.6, .1, 60), r = renderer.getPixelRatio();
+    if (kind === 'car') { cam.position.set(8.5, 3.6, 9); cam.lookAt(0, .72, 0); } else { cam.position.set(2.6, 1.6, .7); cam.lookAt(0, 1.45, 0); }
+    cam.aspect = 1.6; cam.updateProjectionMatrix(); table.visible = false; o.position.y = kind === 'car' ? .12 : 0; room.add(o); const w = 256, h = 160;
+    size(); renderer.setViewport(0, 0, w / r, h / r); renderer.setScissor(0, 0, w / r, h / r); renderer.render(room, cam); room.remove(o); table.visible = true;
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const src = renderer.domElement; c.getContext('2d').drawImage(src, 0, src.height - h, w, h, 0, 0, w, h); return pics[id] = c.toDataURL('image/jpeg', .85);
+  }
+
+  // ---------- keys ----------
+  const keys = {}, touch = [{}, {}]; let two = false;
+  const MAPS = {
+    solo: { left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], gas: ['ArrowUp', 'KeyW'], brake: ['ArrowDown', 'KeyS'], hand: ['Space'], cam: ['KeyC'], reset: ['KeyR'] },
+    p1: { left: ['KeyA'], right: ['KeyD'], gas: ['KeyW'], brake: ['KeyS'], hand: ['Space'], cam: ['KeyC'], reset: ['KeyR'] },
+    p2: { left: ['ArrowLeft'], right: ['ArrowRight'], gas: ['ArrowUp'], brake: ['ArrowDown'], hand: ['ShiftRight', 'Enter'], cam: ['Period'], reset: ['Comma'] }
+  };
+  addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
+    if (G && !paused && /^(Arrow|Space|Enter)/.test(e.code)) e.preventDefault();
+    if (e.repeat) return; keys[e.code] = 1; audioOn();
+    if (e.code === 'KeyM') { save.sound = !save.sound; store(); }
+    if (!G) return;
+    if (e.code === 'Escape' && !G.over) return paused ? resume() : pause();
+    if (!paused) for (const v of G.views) { if (v.map.cam.includes(e.code)) nextCam(v); if (v.map.reset.includes(e.code) && G.go && !v.car.done && !v.car.menu && !v.car.serv) P.rescue(G.T, v.car); }
+  });
+  addEventListener('keyup', e => { keys[e.code] = 0; }); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; if (G && !paused && !G.over) pause(); });
+  for (const t of ['pointerdown', 'pointerup', 'click']) addEventListener(t, () => audioOn()); // an iPad only allows sound after the finger goes up
+  // ---------- finger buttons (iPad): one set for each player ----------
+  let fingers = matchMedia('(pointer:coarse)').matches;
+  addEventListener('pointerdown', e => { const f = e.pointerType !== 'mouse'; if (f !== fingers) { fingers = f; if (G) pads(true); } }, true);
+  for (const t of ['touchstart', 'touchmove']) $('#touch').addEventListener(t, e => e.preventDefault(), { passive: false });
+  const tapKey = code => { for (const t of ['keydown', 'keyup']) document.body.dispatchEvent(new KeyboardEvent(t, { code, bubbles: true })); };
+  function pads(on) {
+    const box = $('#touch'); on = on && fingers; box.innerHTML = ''; box.hidden = !on; document.body.classList.toggle('touch', on); touch[0] = {}; touch[1] = {}; if (!on) return;
+    G.views.forEach((v, i) => {
+      const d = document.createElement('div'), b0 = 18; d.className = 'tp'; d.style.top = (two ? (i + 1) * 50 : 100) + '%'; box.append(d);
+      const add = (name, css, down, up, small) => { const b = document.createElement('button'); b.textContent = name; b.style.cssText = css; if (small) b.className = 's'; b.onpointerdown = e => { b.setPointerCapture(e.pointerId); b.classList.add('down'); down(); }; b.onpointerup = b.onpointercancel = () => { b.classList.remove('down'); if (up) up(); }; d.append(b); };
+      const hold = (name, k, css) => add(name, css, () => { touch[i][k] = 1; }, () => { touch[i][k] = 0; });
+      hold('Left', 'left', `left:18px;bottom:${b0}px`); hold('Right', 'right', `left:114px;bottom:${b0}px`);
+      hold('Gas', 'gas', `right:18px;bottom:${b0}px`); hold('Brake', 'brake', `right:114px;bottom:${b0}px`); hold('Drift', 'hand', two ? `right:210px;bottom:${b0}px` : `right:18px;bottom:${b0 + 96}px`);
+      const row = two ? b0 : b0 + 116, x = two ? [306, 378, 450] : [114, 186, 258];
+      add('View', `right:${x[0]}px;bottom:${row}px`, () => tapKey(v.map.cam[0]), null, true); add('Reset', `right:${x[1]}px;bottom:${row}px`, () => tapKey(v.map.reset[0]), null, true);
+      if (!i) add('Pause', `right:${x[2] + 6}px;bottom:${row}px`, () => tapKey('Escape'), null, true);
+    });
+  }
+  function nextCam(v) { v.mode = (v.mode + 1) % 3; if (!two) { save.cam = v.mode; store(); } if (v.msgT <= 0 || v.camMsg) { say(v, `<small>${VIEWS[v.mode]}</small>`, 1); v.camMsg = true; } }
+  function read(v, i) {
+    const I = v.car.inp, on = k => v.map[k].some(c => keys[c]) || touch[i][k] ? 1 : 0;
+    I.steer = on('right') - on('left'); I.gas = on('gas'); I.brake = on('brake'); I.hand = on('hand');
+    if (v.car.menu) { I.nav = Math.sign(on('brake') + on('right') - on('left') - (v.map.gas.some(c => keys[c]) ? 1 : 0)); I.ok = on('hand') || touch[i].gas || (!two && keys.Enter) ? 1 : 0; }
+    const pad = navigator.getGamepads && navigator.getGamepads()[i];
+    if (pad && pad.connected) { const a = pad.axes[0], b = n => pad.buttons[n] ? pad.buttons[n].value : 0; if (Math.abs(a) > .12) I.steer = Math.sign(a) * ((Math.abs(a) - .12) / .88) ** 1.4; I.gas = Math.max(I.gas, b(7), b(0)); I.brake = Math.max(I.brake, b(6), b(2)); if (b(1) || b(5)) I.hand = 1; if (v.car.menu) { const y = pad.axes[1] || 0; if (b(13) || y > .5) I.nav = 1; else if (b(12) || y < -.5) I.nav = -1; if (b(0)) I.ok = 1; } if (b(3) && !v.y3) nextCam(v); v.y3 = b(3); if (b(9) && !v.y9) { v.y9 = 1; pause(); } else if (!b(9)) v.y9 = 0; }
+  }
+
+  // ---------- sound ----------
+  let ac, master, noise, cheer, patter; const engines = [];
+  function audioOn() {
+    if (ac) { if (ac.state !== 'running') ac.resume(); return; }
+    ac = new (window.AudioContext || webkitAudioContext)(); master = ac.createGain(); master.gain.value = 0; const cp = ac.createDynamicsCompressor(); master.connect(cp); cp.connect(ac.destination);
+    noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    { const n = ac.createBufferSource(), f = ac.createBiquadFilter(); cheer = ac.createGain(); cheer.gain.value = 0; n.buffer = noise; n.loop = true; f.type = 'bandpass'; f.frequency.value = 850; f.Q.value = .9; n.connect(f); f.connect(cheer); cheer.connect(master); n.start(); }
+    { const n = ac.createBufferSource(), f = ac.createBiquadFilter(); patter = ac.createGain(); patter.gain.value = 0; n.buffer = noise; n.loop = true; n.playbackRate.value = .8; f.type = 'highpass'; f.frequency.value = 2400; n.connect(f); f.connect(patter); patter.connect(master); n.start(); }
+    for (let i = 0; i < 3; i++) {
+      const o1 = ac.createOscillator(), o2 = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain(); o1.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; g.gain.value = 0; const h = ac.createGain(); h.gain.value = .5; o1.connect(f); o2.connect(h); h.connect(f); f.connect(g); g.connect(master); o1.start(); o2.start();
+      const n = ac.createBufferSource(), nf = ac.createBiquadFilter(), ng = ac.createGain(); n.buffer = noise; n.loop = true; nf.type = 'bandpass'; nf.frequency.value = 1100; nf.Q.value = 2.5; ng.gain.value = 0; n.connect(nf); nf.connect(ng); ng.connect(master); n.start();
+      engines.push({ o1, o2, f, g, ng, nf });
+    }
+  }
+  function beep(freq, len = .15, vol = .25) { if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(); o.type = 'square'; o.frequency.value = freq; g.gain.setValueAtTime(vol, ac.currentTime); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + len); o.connect(g); g.connect(master); o.start(); o.stop(ac.currentTime + len); }
+  function thump(v) { if (!ac) return; const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); n.buffer = noise; f.type = 'lowpass'; f.frequency.value = 420; g.gain.setValueAtTime(Math.min(.9, v * .09), ac.currentTime); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + .22); n.connect(f); f.connect(g); g.connect(master); n.start(0, Math.random()); n.stop(ac.currentTime + .25); }
+  function sound() {
+    if (!ac) return; const t = ac.currentTime; master.gain.setTargetAtTime(save.sound && G && !paused ? .55 : 0, t, .05);
+    if (!G) return;
+    const list = G.views.map(v => ({ c: v.car, vol: 1 })), me = G.views[0].car; let n = null, nd = 60;
+    for (const c of G.cars) if (!G.views.some(v => v.car === c)) { const d = Math.hypot(c.x - me.x, c.z - me.z); if (d < nd) { nd = d; n = c; } }
+    { let d = 1e9; for (const z of G.w.zones) { let g = Math.abs(me.idx - z); g = Math.min(g, G.T.n - g) * G.T.ds; d = Math.min(d, g); } const drift = G.views.some(v => v.car.dp > 60) ? .1 : 0; cheer.gain.setTargetAtTime((.015 + .16 * Math.max(0, 1 - d / 110) + drift) * (.8 + .2 * Math.sin(t * 3)), t, .25); }
+    patter.gain.setTargetAtTime(.09 * G.rain, t, .3);
+    if (n) list.push({ c: n, vol: .5 * (1 - nd / 60) });
+    engines.forEach((e, i) => {
+      const q = list[i]; if (!q) { e.g.gain.setTargetAtTime(0, t, .05); e.ng.gain.setTargetAtTime(0, t, .05); return; }
+      const c = q.c, ev = c.spec.ev, gas = G.go ? c.inp.gas : (c.inp.gas ? .6 : 0), rpm = G.go ? c.rpm : .2 + gas * .5, f = ev ? 150 + rpm * 950 : 42 + rpm * (c.spec.mass > 1500 ? 125 : 190);
+      e.o1.frequency.setTargetAtTime(f, t, .03); e.o2.frequency.setTargetAtTime(f * (ev ? 1.5 : .5), t, .03); e.f.frequency.setTargetAtTime(280 + rpm * 1300 + gas * 1100, t, .05);
+      e.g.gain.setTargetAtTime(q.vol * (ev ? .05 : .11) * (.55 + gas * .45), t, .05);
+      e.nf.frequency.value = c.off ? 380 : 1100; e.ng.gain.setTargetAtTime(q.vol * (c.off ? Math.min(.4, Math.abs(c.speed) * .015) : Math.min(.45, Math.max(0, c.skid - .15) * .5)), t, .04);
+    });
+  }
+
+  // ---------- race ----------
+  let G = null, paused = false, cup = null, setup = { track: 0, laps: 3, league: 0, weather: 'sun', time: '', wear: save.wear !== false }, duo = { cars: ['tarn', 'tarn'], drivers: ['mira', 'otto'], ai: true, drift: false };
+  const worlds = {};
+  function world(T) {
+    if (worlds.id === T.def.id) return worlds.w;
+    if (worlds.w) worlds.w.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) for (const m of [].concat(o.material)) { if (m.map) m.map.dispose(); m.dispose(); } });
+    const w = World.build(T), scene = new THREE.Scene(); scene.add(w.group);
+    // keep outdoor reflections for the cars, but let sun and sky light the ground
+    w.group.traverse(o => { if (o.material) for (const m of [].concat(o.material)) if ('envMapIntensity' in m) m.envMapIntensity = .3; });
+    scene.fog = new THREE.Fog(w.th.fog, 250, 1700);
+    const sun = new THREE.DirectionalLight(w.th.sun, w.th.sunI * .62); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 1, far: 320 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .05; scene.add(sun, sun.target);
+    Object.assign(worlds, { id: T.def.id, w: { ...w, scene, sun } }); return worlds.w;
+  }
+
+  // a box of falling rain that follows the camera; the shader moves the drops
+  function makeRain() {
+    const N = 1100, a = new Float32Array(N * 6), e = new Float32Array(N * 2); for (let i = 0; i < N; i++) { const p = [Math.random() * 36, Math.random() * 18, Math.random() * 36]; a.set([...p, ...p], i * 6); e[i * 2 + 1] = 1; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a, 3)); g.setAttribute('end', new THREE.BufferAttribute(e, 1));
+    const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uT: { value: 0 }, uCam: { value: new THREE.Vector3() }, uV: { value: new THREE.Vector3() }, uA: { value: 0 } },
+      vertexShader: 'uniform float uT; uniform vec3 uCam, uV; attribute float end; varying float vA; void main(){ vec3 S = vec3(36., 18., 36.); vec3 p = mod(position + vec3(uT * 1.5, -uT * 21., 0.) - uCam, S) - S * .5; float d = length(p); vA = smoothstep(1.6, 3.5, d) * (1. - smoothstep(13., 18., d)); p += uCam + (vec3(1.5, -21., 0.) - uV * .6) * .024 * end; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }',
+      fragmentShader: 'uniform float uA; varying float vA; void main(){ gl_FragColor = vec4(.82, .88, .95, uA * vA * .5); }' })); m.frustumCulled = false; return m;
+  }
+  const TIMES = { day: [0, 0], sunset: [.5, .5], night: [1, 1], fast: [0, 1] };
+  const usual = i => TRACKS[i].theme === 'city' ? 'night' : 'day';
+  function atmosphere(force) {
+    G.moodT = (G.moodT || 0) - 1; if (!force && G.moodT > 0) return; G.moodT = 12;
+    const u = clamp(G.time / (G.span * .8), 0, 1), t = G.tod[0] + (G.tod[1] - G.tod[0]) * u, ph = t < .3 ? 0 : t < .75 ? .5 : 1;
+    G.dark = G.w.mood(G.w.scene, G.w.sun, t, G.rain, G.wet); G.w.scene.environment = envOf(G.T.def.theme, ph);
+    for (const v of G.views) if (v.head) v.head.intensity = 2.2 * G.dark; for (const c of G.cars) if (c.beam) { c.beam.visible = G.dark > .02; c.beam.material.opacity = G.dark * .8; }
+  }
+  const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, 'rgba(255,240,205,.75)'); q.addColorStop(1, 'rgba(255,240,205,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+  const beamGeo = new THREE.PlaneGeometry(17, 6).rotateX(-Math.PI / 2);
+
+  function start(o) { $('#load').hidden = false; menu.hidden = true; over.hidden = true; setTimeout(() => { begin(o); $('#load').hidden = true; }, 60); }
+  function begin(o) {
+    if (G) cleanup();
+    const def = TRACKS[o.track], T = P.buildTrack(def), w = world(T); two = o.mode === 'duo';
+    G = { ...o, T, w, time: 0, laps: o.mode === 'trial' || o.mode === 'drift' || o.drift ? 0 : o.laps, flying: o.mode === 'trial', cars: [], views: [], go: false, count: 0, lit: 0, bits: [], acc: 0, fx: effects(w.scene), again: o, drift: o.mode === 'drift' || !!o.drift };
+    // weather, time of day, tyres and fuel
+    G.span = G.drift ? DRIFT_TIME : (G.laps || 3) * P.lapEstimate(T, P.spec(carOf(two ? o.cars[0] : save.cur)));
+    G.tod = TIMES[o.time || usual(o.track)]; G.rain = G.wet = 0; G.weather = null;
+    if (o.weather === 'rain') { G.weather = { from: -99, to: 1e9 }; G.rain = G.wet = 1; } else if (o.weather === 'change') { const f = G.span * (.12 + Math.random() * .25); G.weather = { from: f, to: f + G.span * .42 }; }
+    G.wear = !!o.wear && G.laps > 0; G.pits = G.laps > 0; G.range = G.laps < 3 ? G.laps + 1 : G.laps * .62;
+    G.onPit = (c, what) => { if (what === 'done' && c.work.r) repair(c); if (what === 'start' && c.ai && c.me == null) { G.views.forEach(v => { if (!(v.msgT > 0) && !v.car.menu && !v.car.serv) say(v, `<small>${c.name} is in the pit</small>`, 2); }); return; } const v = G.views.find(v => v.car === c); if (v && what === 'done') { say(v, 'Go!<small>' + jobName(c.work) + '</small>', 1.5); beep(880, .4); } };
+    if (G.weather) { G.drops = makeRain(); w.scene.add(G.drops); }
+    const entries = [], mineToo = { me: 0, id: save.cur, color: mine().color, up: mine().up, name: 'You', skill: .95, dr: driverOf(save.driver) };
+    const others = DRIVERS.filter(d => two ? !o.drivers.includes(d.id) : d.id !== save.driver);
+    if (o.mode === 'trial' || o.mode === 'drift') entries.push(mineToo);
+    else {
+      const lg = o.mode === 'duo' ? null : LEAGUES[o.league], n = o.rival ? 0 : o.mode === 'duo' ? (o.ai && !o.drift ? 4 : 0) : 5;
+      const avg = two ? Math.max(...o.cars.map(id => LIST.indexOf(carOf(id)))) : 0;
+      for (let i = 0; i < n; i++) { const C = lg ? CARS[lg.cars[i]] : LIST[Math.max(0, avg - i % 3)], s = o.skill || (lg ? lg.skill : [.84, .95]); entries.push({ id: C.id, dr: others[i], color: COLORS[(i * 3 + 1 + o.track) % COLORS.length], up: {}, name: others[i].name, skill: s[1] - (s[1] - s[0]) * i / Math.max(1, n - 1) }); }
+      if (o.rival) { const d = rivalOf(o.rival); entries.push({ id: o.rival.car, dr: d, color: d.suit, up: {}, name: d.name, skill: o.rival.skill }); }
+      if (two) o.cars.forEach((id, k) => entries.push({ me: k, id, dr: driverOf(o.drivers[k]), color: k ? '#3a62b5' : '#d8322a', up: {}, name: 'Player ' + (k + 1), skill: .95 }));
+      else entries.push(mineToo);
+    }
+    entries.forEach((e, i) => {
+      const C = carOf(e.id), c = P.newCar(T, P.spec(C, e.up, e.dr), o.mode === 'trial' ? -170 : -9 - i * 8, o.mode === 'trial' ? 0 : i % 2 ? 2.7 : -2.7);
+      Object.assign(c, { name: e.name, color: e.color, skill: e.skill, num: e.me != null ? e.me + 1 : i + 11, lapStart: 0, skid: 0, me: e.me, hold: e.me != null ? c.spec.hold : 1, dr: e.dr, vy: c.y, roll: 0, pitch: 0, carId: e.id });
+      c.mesh = Models.car(C.shape, e.color, c.num, false, e.dr); w.scene.add(c.mesh); G.cars.push(c);
+      if (G.wet) c.kind = 'rain';
+      if (e.me == null) { P.makeAI(T, c, e.skill); c.ai.slot = i; if (G.tod[1] > .4) { c.beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); c.beam.position.set(9.5, .06, 0); c.mesh.add(c.beam); } }
+      else G.views[e.me] = view(c, e.me, two);
+    });
+    if (o.mode === 'trial') { G.go = true; c0().inp.gas = 1; c0().vx = Math.cos(c0().h) * 22; c0().vz = Math.sin(c0().h) * 22; G.rec = []; G.target = P.lapEstimate(T, c0().spec); const gh = save.ghost[def.id]; if (gh) setGhost(gh); }
+    if (G.tod[1] > .4) for (const v of G.views) { const s = new THREE.SpotLight('#fff2d0', 2.2, 75, .5, .6, 1.1); w.scene.add(s, s.target); v.head = s; }
+    if (o.mode !== 'trial') G.count = G.wait = 5 + Math.random() * 2; else G.views[0].q.lights.hidden = true;
+    lights(0); atmosphere(true);
+    G.onLap = lapDone; G.onFinish = c => { if (c.me != null) finished(c); };
+    $('#split').hidden = !two; pads(true); paused = false; renderer.shadowMap.needsUpdate = true;
+  }
+  function lights(n) { // on the gate and on the screen: 1 to 5 red, 6 all green
+    G.w.lamps.forEach((l, i) => l.material.color.set(n === 6 ? '#25e05a' : i < n ? '#ff2a1a' : '#331010'));
+    G.views.forEach(v => [...v.q.lights.children].forEach((e, i) => { e.className = n === 6 ? 'green' : i < n ? 'red' : ''; }));
+  }
+  const jobName = j => [j.t ? (j.t === 'rain' ? 'Rain tyres' : 'Dry tyres') : '', j.f ? 'Fuel' : '', j.r ? 'Repair' : ''].filter(Boolean).join(' + ') || 'Drive on';
+  const c0 = () => G.views[0].car;
+  function setGhost(d) { if (G.ghost) G.w.scene.remove(G.ghost.mesh); G.ghost = { d, mesh: Models.car(carOf(d.car).shape, '#fff', 0, true) }; G.ghost.mesh.visible = false; G.w.scene.add(G.ghost.mesh); }
+  function view(car, k, half) {
+    const el = document.createElement('div'); el.className = 'hud' + (half ? ' half' : ''); el.style.cssText = half ? `top:${k * 50}%;height:50%` : 'top:0;height:100%';
+    el.innerHTML = '<div class="pos"></div><div class="lap"></div><div class="times"></div><div class="map"><canvas width="340" height="300"></canvas></div><div class="msg" role="status"></div><div class="drift"></div><div class="stat"></div><div class="pit" hidden></div><div class="lights"><i></i><i></i><i></i><i></i><i></i></div><div class="spd"><span class="gear"></span><b></b><span>km/h</span><div class="rev"><i></i></div></div>';
+    $('#huds').append(el); const q = s => el.querySelector(s);
+    q('.pit').onclick = e => { const r = e.target.closest('[data-j]'); if (r && car.menu && !paused) { car.menu.i = +r.dataset.j; car.menu.go = true; } };
+    return { car, el, map: half ? MAPS['p' + (k + 1)] : MAPS.solo, mode: half ? 0 : save.cam, cam: mkCam(), camH: car.h, q: { pos: q('.pos'), lap: q('.lap'), times: q('.times'), cv: q('canvas'), msg: q('.msg'), drift: q('.drift'), stat: q('.stat'), pit: q('.pit'), lights: q('.lights'), gear: q('.gear'), spd: q('.spd b'), rev: q('.rev i') }, msgT: 0 };
+  }
+  const say = (v, html, t = 2.5) => { v.camMsg = false; v.q.msg.innerHTML = html; v.msgT = t; };
+  function cleanup() {
+    for (const c of G.cars) G.w.scene.remove(c.mesh); for (const b of G.bits) G.w.scene.remove(b.m); if (G.ghost) G.w.scene.remove(G.ghost.mesh); for (const v of G.views) if (v.head) G.w.scene.remove(v.head, v.head.target);
+    if (G.drops) { G.w.scene.remove(G.drops); G.drops.geometry.dispose(); G.drops.material.dispose(); }
+    G.fx.remove(); $('#huds').innerHTML = ''; $('#split').hidden = true; pads(false); G = null;
+  }
+
+  function lapDone(c, t) {
+    if (G.drift) return;
+    const v = G.views.find(v => v.car === c); if (!v) return;
+    if (G.mode === 'trial') {
+      const id = G.T.def.id, old = save.best[id]; let html = fmt(t), won = 0;
+      const got = MEDALS.findIndex(m => t <= G.target * m[1]);
+      if (got >= 0) { save.medals[id] = save.medals[id] || []; for (let k = got; k < 3; k++) if (!save.medals[id].includes(k)) { save.medals[id].push(k); won += MEDALS[k][2]; } }
+      if (got >= 0) html += `<small>${MEDALS[got][0]} medal${won ? ', +' + cr(won) : ''}</small>`;
+      save.cr += won;
+      if (!old || t < old) { save.best[id] = t; html += '<small>New best lap! Your ghost drives with you now.</small>'; save.ghost[id] = { car: c.carId, d: G.rec }; setGhost(save.ghost[id]); }
+      if (G.career && !G.end && t <= G.target * MEDALS[G.career.goal][1]) { G.won = t; G.end = 3; }
+      G.rec = []; store(); say(v, html, 4); beep(got >= 0 ? 1050 : 700, .3);
+    } else if (!c.done && c.lap < G.laps) { say(v, (c.lap === G.laps - 1 ? 'Last lap!' : '') + `<small>${fmt(t)}${c.best === t && c.lap > 1 ? ' best lap' : ''}</small>`); beep(880, .15); }
+  }
+  function finished(c) {
+    const v = G.views.find(v => v.car === c), pos = P.order(G).indexOf(c) + 1; P.makeAI(G.T, c, .8); c.pos = pos;
+    say(v, `${nth(pos)}<small>${pos === 1 ? 'You win!' : 'Finished'}</small>`, 99); beep(pos === 1 ? 1200 : 800, .5);
+    if (G.views.every(v => v.car.done)) G.end = 3;
+  }
+  function driftEnd() { // time is up: count the points
+    G.over = true; for (const v of G.views) { const c = v.car; c.score = (c.score || 0) + Math.round(c.dp || 0); c.dp = 0; P.makeAI(G.T, c, .7); v.q.drift.innerHTML = ''; }
+    const btn = '<div class="row"><button class="go" data-a="again">Again</button><button data-a="home">Menu</button></div>', n = x => x.toLocaleString('en');
+    if (two) { const [a, b] = [...G.views].sort((x, y) => y.car.score - x.car.score).map(v => v.car); return panel(`<h2>${a.score === b.score ? 'A draw!' : a.name + ' wins the drift battle!'}</h2><table><tr><th></th><th>Car</th><th>Points</th></tr>${[a, b].map(c => `<tr><td>${c.name}</td><td>${carOf(c.carId).name}</td><td>${n(c.score)}</td></tr>`).join('')}</table>${btn}`); }
+    const c = c0(), id = G.T.def.id, d = save.drift[id] = save.drift[id] || { best: 0, medals: [] }, got = DRIFT.findIndex(m => c.score >= m[1]); let won = Math.round(c.score / 10);
+    if (got >= 0) for (let k = got; k < 3; k++) if (!d.medals.includes(k)) { d.medals.push(k); won += DRIFT[k][2]; }
+    const rec = c.score > d.best; d.best = Math.max(d.best, c.score); save.cr += won; store();
+    panel(`<h2>${n(c.score)} points</h2><p>${got >= 0 ? DRIFT[got][0] + ' medal! ' : `Bronze needs ${n(DRIFT[2][1])} points. `}${rec ? 'That is your new record.' : 'Your record is ' + n(d.best) + '.'}</p><p class="money">+${cr(won)}, you now have ${cr(save.cr)}</p>${G.career ? careerEnd(c.score >= G.career.goal) : btn}`);
+  }
+  function results() {
+    if (G.mode === 'trial') { G.over = true; P.makeAI(G.T, c0(), .8); return panel(`<h2>${fmt(G.won)}</h2><p>${MEDALS[G.career.goal][0]} needed ${fmt(G.target * MEDALS[G.career.goal][1])}.</p>${careerEnd(true)}`); }
+    G.over = true; const ord = P.order(G), lead = ord[0];
+    // cars that are still driving get an estimated time
+    const time = c => c.done || G.time + (G.laps * G.T.L - c.prog) / (G.T.L / (c.best || P.lapEstimate(G.T, c.spec)));
+    const rows = ord.map((c, i) => ({ c, i, t: time(c) })).sort((a, b) => a.t - b.t); let extra = '', btn = '<button class="go" data-a="again">Race again</button><button data-a="home">Menu</button>';
+    if (G.mode === 'race' || G.mode === 'cup') {
+      const pos = rows.findIndex(r => r.c.me === 0), win = G.rival ? 0 : Math.round(LEAGUES[G.league].prize * SHARE[pos]); save.cr += win; extra = win ? `<p class="money">+${cr(win)}, you now have ${cr(save.cr)}</p>` : '';
+      if (G.career) { extra += careerEnd(pos < G.career.goal); btn = ''; }
+      if (cup) {
+        rows.forEach((r, i) => { cup.pts[r.c.name] = (cup.pts[r.c.name] || 0) + POINTS[i]; }); cup.round++;
+        const tab = Object.entries(cup.pts).sort((a, b) => b[1] - a[1]);
+        extra += `<h3>Cup points after race ${cup.round} of 4</h3><table>${tab.map(([n, p], i) => `<tr class="${n === 'You' ? 'me' : ''}"><td>${i + 1}</td><td>${n}</td><td>${p}</td></tr>`).join('')}</table>`;
+        if (cup.round < 4) btn = '<button class="go" data-a="next">Next race</button><button data-a="home">Leave the cup</button>';
+        else { const place = tab.findIndex(t => t[0] === 'You') + 1, b = place <= 3 ? Math.round(LEAGUES[cup.league].prize * [4, 2, 1][place - 1]) : 0; save.cr += b; if (place === 1) save.cups[cup.league] = (save.cups[cup.league] || 0) + 1; extra += `<h2>${place === 1 ? 'You won the cup!' : 'You finished the cup in ' + nth(place) + ' place'}</h2>${b ? `<p class="money">Cup prize: +${cr(b)}</p>` : ''}`; cup = null; btn = '<button class="go" data-a="home">Menu</button>'; }
+      }
+      store();
+    }
+    const me = rows.findIndex(r => r.c.me != null), title = two ? `${rows[me].c.name} beats ${rows.filter(r => r.c.me != null)[1].c.name}!` : ['You win!', 'Second place', 'Third place'][me] || nth(me + 1) + ' place';
+    panel(`<h2>${title}</h2><table><tr><th></th><th>Driver</th><th>Car</th><th>Time</th><th>Best lap</th></tr>${rows.map((r, i) => `<tr class="${r.c.me != null ? 'me' : ''}"><td>${i + 1}</td><td>${r.c.name}</td><td>${carOf(r.c.carId).name}</td><td>${i ? '+' + (r.t - rows[0].t).toFixed(1) + ' s' : fmt(r.t)}</td><td>${fmt(r.c.best)}</td></tr>`).join('')}</table>${extra}<div class="row">${btn}</div>`);
+  }
+  function panel(html) { box.innerHTML = html; over.hidden = false; const b = box.querySelector('.go'); if (b) b.focus(); }
+  function pause() { if (!G || G.over) return; paused = true; panel(`<h2>Pause</h2>${keyHelp()}<div class="row"><button class="go" data-a="resume">Keep racing</button><button data-a="restart">Restart</button><button data-a="home">${G.mode === 'cup' ? 'Leave the cup' : 'Menu'}</button>${G.career ? '<button data-a="career">Career</button>' : ''}</div>`); }
+  function resume() { paused = false; over.hidden = true; }
+  const keyHelp = () => two ? '<table><tr><th></th><th>Player 1 (top)</th><th>Player 2 (bottom)</th></tr><tr><td>Drive</td><td>W A S D</td><td>Arrow keys</td></tr><tr><td>Handbrake</td><td>Space</td><td>Enter or right Shift</td></tr><tr><td>Camera</td><td>C</td><td>.</td></tr><tr><td>Back on the road</td><td>R</td><td>,</td></tr></table><p>Esc pauses, M turns the sound on or off. Two gamepads work too.</p>'
+    + '<p>To drift: steer, tap the handbrake, and stay on the gas. Steer the other way to stop.</p>'
+    : '<dl><dt>Arrows or W A S D</dt><dd>Steer, gas and brake</dd><dt>Space</dt><dd>Handbrake. To drift: steer, tap it, and stay on the gas</dd><dt>C</dt><dd>Change the camera</dd><dt>R</dt><dd>Back on the road</dd><dt>Esc</dt><dd>Pause</dd><dt>M</dt><dd>Sound on or off</dd><dt>iPad</dt><dd>Buttons for everything show up when you touch the screen</dd></dl>';
+  box.onclick = e => { const a = e.target.closest('button')?.dataset.a; if (!a) return; if (a === 'resume') resume(); else if (a === 'home') home(); else if (a === 'next') cupRace(); else if (a === 'career') careerMenu(); else start(G.again); };
+
+  // ---------- smoke and tyre marks ----------
+  function effects(scene) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, 'rgba(255,255,255,.8)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(cv), puffs = [...Array(90)].map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; scene.add(s); return s; }); let pi = 0;
+    const N = 900, geo = new THREE.BufferGeometry(), pos = new Float32Array(N * 18); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); let mi = 0;
+    const marks = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#0b0b0d', transparent: true, opacity: .42, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); marks.frustumCulled = false; scene.add(marks);
+    return {
+      puff(x, y, z, col) { const s = puffs[pi = (pi + 1) % 90]; s.position.set(x, y + .3, z); s.scale.setScalar(.8); s.material.color.set(col); s.life = 1; s.visible = true; },
+      mark(c) {
+        const cs = Math.cos(c.h), sn = Math.sin(c.h), now = [1, -1].map(s => [c.x - cs * 1.3 - sn * .75 * s, c.z - sn * 1.3 + cs * .75 * s]);
+        if (c.trail) now.forEach((p, k) => { const o = c.trail[k], dx = p[0] - o[0], dz = p[1] - o[1], l = Math.hypot(dx, dz) || 1, nx = -dz / l * .11, nz = dx / l * .11, y = c.y + .025, y0 = c.trail.y; if (l > 4) return; pos.set([o[0] + nx, y0, o[1] + nz, o[0] - nx, y0, o[1] - nz, p[0] + nx, y, p[1] + nz, o[0] - nx, y0, o[1] - nz, p[0] - nx, y, p[1] - nz, p[0] + nx, y, p[1] + nz], mi * 18); mi = (mi + 1) % N; });
+        geo.attributes.position.needsUpdate = true; c.trail = now; c.trail.y = c.y + .025;
+      },
+      step(dt) { for (const s of puffs) if (s.visible) { s.life -= dt * 1.5; s.scale.addScalar(dt * 3.2); s.position.y += dt * .8; s.material.opacity = Math.max(0, s.life) * .4; if (s.life <= 0) s.visible = false; } },
+      remove() { puffs.forEach(s => { scene.remove(s); s.material.dispose(); }); scene.remove(marks); geo.dispose(); }
+    };
+  }
+
+  // ---------- every frame ----------
+  // ---------- damage: dents, scratches and lost parts ----------
+  function damage(c, h) {
+    const u = c.mesh.userData, B = c.broken = c.broken || {}; Models.dent(u.skin, h); c.log = c.log || []; if (c.log.length < 40) c.log.push(h);
+    for (const v of G.views) if (v.car === c && v.inside) Models.dent([v.inside.userData.hood], h);
+    c.hurt = Math.min(5, (c.hurt || 0) + (h.v < 3 ? .03 : h.v * .06));
+    if (h.v < 3) return; const wear = (k, by, max) => { if (!u.parts[k]) return; B[k] = (B[k] || 0) + by; if (B[k] > max) drop(c, k, h); };
+    if (h.x > 1.1) wear('front', h.v, 15); if (h.x < -1.1) { wear('rear', h.v, 15); wear('wing', h.v, 21); }
+    if (Math.abs(h.z) > .5) wear(h.z > 0 ? 'right' : 'left', h.v, 9);
+  }
+  function repair(c) { // the crew puts a whole car on the road again
+    const old = c.mesh, m = Models.car(carOf(c.carId).shape, c.color, c.num, false, c.dr); m.position.copy(old.position); m.rotation.copy(old.rotation); G.w.scene.add(m); G.w.scene.remove(old);
+    if (c.beam) m.add(c.beam); old.userData.skin.forEach(o => o.geometry.dispose()); c.mesh = m; c.log = []; c.broken = {}; if (c.imp) c.imp.length = 0; for (const v of G.views) if (v.car === c) v.inside = null;
+  }
+  function drop(c, k, h) { // the part leaves the car and flies onto the road
+    const u = c.mesh.userData, m = u.parts[k], box = new THREE.Box3(); delete u.parts[k]; c.hurt = Math.min(5, c.hurt + .5); c.mesh.updateMatrixWorld(true);
+    m.children.forEach(o => { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox); }); const mid = box.getCenter(new THREE.Vector3()); m.children.forEach(o => o.geometry.translate(-mid.x, -mid.y, -mid.z)); m.position.copy(mid);
+    m.visible = true; G.w.scene.attach(m); for (const v of G.views) if (v.car === c && k === 'front' && v.inside && v.inside.userData.nose) v.inside.userData.nose.visible = false;
+    const r = () => Math.random() - .5, p = { x: m.position.x, z: m.position.z, idx: c.idx, lap: 0 }; m.rotation.reorder('XYZ');
+    G.bits.push({ m, p, vx: c.vx * .75 + r() * 3, vz: c.vz * .75 + r() * 3, vy: 2.5 + Math.random() * 2.5, s: [r() * 9, r() * 9, r() * 9], life: 45, low: Math.min(.25, (box.max.y - box.min.y) / 2) });
+    if (G.bits.length > 16) G.w.scene.remove(G.bits.shift().m); thump(9); for (let i = 0; i < 5; i++) G.fx.puff(m.position.x + r(), m.position.y, m.position.z + r(), '#8a8d92');
+    const v = G.views.find(v => v.car === c); if (v && !(v.msgT > 0)) say(v, `<small>${{ front: carOf(c.carId).shape === 'formula' ? 'You lost the front wing!' : 'You lost the front bumper!', rear: 'You lost the rear bumper!', wing: 'You lost the wing!', left: 'You lost a mirror!', right: 'You lost a mirror!' }[k]}</small>`, 1.8);
+  }
+  function fly(dt) {
+    for (const b of [...G.bits]) {
+      b.life -= dt; if (b.life <= 0) { G.w.scene.remove(b.m); G.bits.splice(G.bits.indexOf(b), 1); continue; } if (b.still) continue;
+      b.vy -= 9.8 * dt; b.p.x += b.vx * dt; b.p.z += b.vz * dt; P.locate(G.T, b.p); const y = b.m.position.y + b.vy * dt, g = b.p.y + b.low;
+      if (b.p.lat > b.p.wr - .4 && b.vx * b.p.nx + b.vz * b.p.nz > 0 || b.p.lat < .4 - b.p.wl && b.vx * b.p.nx + b.vz * b.p.nz < 0) { b.vx *= -.3; b.vz *= -.3; }
+      if (y < g) { b.vy = Math.abs(b.vy) > 1.2 ? Math.abs(b.vy) * .35 : 0; b.vx *= .72; b.vz *= .72; b.s = b.s.map(q => q * .6); b.m.rotation.x *= .7; b.m.rotation.z *= .7; if (!b.vy && Math.hypot(b.vx, b.vz) < .5) b.still = true; }
+      b.m.position.set(b.p.x, Math.max(y, g), b.p.z); b.m.rotation.x += b.s[0] * dt; b.m.rotation.y += b.s[1] * dt; b.m.rotation.z += b.s[2] * dt;
+    }
+  }
+  function update(dt) {
+    if (G.count > 0) { // five red lights, a surprise wait, then green
+      G.count -= dt; const lit = G.count <= 0 ? 6 : clamp(Math.floor((G.wait - G.count - .4) / .8), 0, 5);
+      if (lit !== G.lit) { G.lit = lit; if (lit === 6) { G.go = true; beep(880, .5); G.views.forEach(v => say(v, 'Go!', 1.2)); } else if (lit) beep(440, .12); lights(lit); }
+    } else if (G.lit === 6 && G.time > 2) { G.lit = 0; lights(0); G.views.forEach(v => { v.q.lights.hidden = true; }); }
+    G.views.forEach((v, i) => { if (!v.car.ai) read(v, i); });
+    if (G.go) {
+      G.acc += dt; const h = 1 / 120;
+      while (G.acc >= h) { G.acc -= h; const t0 = G.time; P.stepRace(G, h); if (G.mode === 'trial' && c0().top >= 0 && Math.floor(t0 * 10) !== Math.floor(G.time * 10)) { const c = c0(); G.rec.push([+c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.h.toFixed(3)]); if (G.rec.length > 3000) G.rec.length = 0; } }
+    }
+    fly(dt);
+    for (const c of G.cars) {
+      if (c.imp && c.imp.length) { let best = null; for (const h of c.imp) if (!best || h.v > best.v) best = h; c.imp.length = 0; if (best.v >= 3 || !(c.scrape > G.time)) { c.scrape = G.time + .12; damage(c, best); } }
+      c.skid += (Math.min(1.5, c.slip * .35 + (c.braking && c.speed > 12 && c.inp.brake > .9 ? .25 : 0)) - c.skid) * Math.min(1, dt * 10);
+      const skid = !c.off && G.go && Math.abs(c.speed) > 4 && c.skid > .22;
+      if (skid) G.fx.mark(c); else c.trail = null;
+      if ((skid && c.skid > .35 || c.off && Math.abs(c.speed) > 9) && Math.random() < dt * 30) G.fx.puff(c.x - Math.cos(c.h) * 1.6, c.y, c.z - Math.sin(c.h) * 1.6, c.off ? G.w.th.land : '#e6e6e6');
+      if (G.wet > .25 && c.speed > 14 && Math.random() < dt * 14 * G.wet) G.fx.puff(c.x - Math.cos(c.h) * 2.2, c.y, c.z - Math.sin(c.h) * 2.2, '#b9c4cc');
+      if (c.hit > 2.5 && !c.thumped && c.me != null) { thump(c.hit); c.thumped = 1; } else if (c.hit < .5) c.thumped = 0;
+      pose(c, dt);
+    }
+    G.fx.step(dt);
+    if (G.ghost) { const d = G.ghost.d.d, k = (G.time - c0().lapStart) * 10, i = Math.floor(k), a = d[i], b = d[i + 1], m = G.ghost.mesh; m.visible = c0().top >= 0 && !!b; if (b) { const f = k - i; m.position.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f); m.rotation.y = -(a[3] + (b[3] - a[3]) * f); } }
+    for (const v of G.views) { camera(v, dt); hud(v, dt); }
+    if (G.drift && !G.over && G.time >= DRIFT_TIME) driftEnd();
+    G.w.clock.value += dt; atmosphere(); if (G.drops) { G.drops.visible = G.rain > .01; G.drops.material.uniforms.uT.value += dt; G.drops.material.uniforms.uA.value = G.rain; }
+    if (G.weather && G.weather.to < 1e8) { const on = G.time > G.weather.from - 8, off = G.time > G.weather.to; if (on && !G.told) { G.told = 1; G.views.forEach(v => say(v, `Rain is coming!${G.pits ? '<small>Get rain tyres in the pit</small>' : ''}`, 3.5)); } if (off && G.told === 1) { G.told = 2; G.views.forEach(v => say(v, `The rain stops${G.pits ? '<small>The road dries, dry tyres will soon be faster</small>' : ''}`, 3.5)); } }
+    if (G.end > 0 && (G.end -= dt) <= 0) results();
+  }
+  function pose(c, dt) {
+    const m = c.mesh, u = m.userData, k = Math.min(1, dt * 7); m.position.set(c.x, c.y, c.z); m.rotation.order = 'YZX';
+    const fwd = -c.nx * Math.sin(c.h) + c.nz * Math.cos(c.h) > 0 ? 1 : -1; m.rotation.y = -c.h; m.rotation.z = Math.atan(c.slope * fwd);
+    c.roll += (clamp(c.yaw * c.speed * .0035, -.06, .06) - c.roll) * k; c.pitch += (clamp(c.acc * .0035, -.045, .03) - c.pitch) * k; if (!G.go) c.pitch = 0;
+    u.body.rotation.x = -c.roll; u.body.rotation.z = c.pitch; u.body.position.y = c.off && Math.abs(c.speed) > 3 ? Math.random() * .035 : 0;
+    c.spin = (c.spin || 0) - c.speed * dt / u.r; for (const w of u.wheels) { w.spin.rotation.z = c.spin; if (w.front) w.turn.rotation.y = -c.steer * .42; }
+    u.tailM.emissiveIntensity = c.inp.brake ? 2.2 : .35;
+  }
+  function camera(v, dt) {
+    const c = v.car, cam = v.cam, sp = Math.abs(c.speed), cs = Math.cos(c.h), sn = Math.sin(c.h), u = c.mesh.userData;
+    const slope = c.mesh.rotation.z; const look = c.h + (c.drift ? c.beta * .55 : 0); let d = Math.atan2(Math.sin(look - v.camH), Math.cos(look - v.camH)); v.camH += d * Math.min(1, dt * 5.5);
+    cam.fov = (two ? 52 : 62) + sp * .16; const sh = sp > 45 ? (sp - 45) * .0006 : 0, jx = (Math.random() - .5) * sh + (c.hit > 3 ? (Math.random() - .5) * .15 : 0);
+    c.mesh.visible = true; cam.up.set(0, 1, 0);
+    if (v.mode === 1) { // sit in the driver's seat
+      if (!v.inside) { v.inside = Models.interior(carOf(c.carId).shape, c.color, c.dr); v.inside.visible = false; u.body.add(v.inside); (c.log || []).forEach(h => Models.dent([v.inside.userData.hood], h)); if (v.inside.userData.nose && !u.parts.front) v.inside.userData.nose.visible = false; }
+      v.inside.userData.turn(c.steer); c.mesh.updateMatrixWorld(true); cam.fov = (two ? 50 : 60) + sp * .1;
+      cam.position.set(...u.eye); u.body.localToWorld(cam.position); cam.up.set(0, 1, 0).transformDirection(u.body.matrixWorld);
+      cam.lookAt(u.body.localToWorld(new THREE.Vector3(u.eye[0] + 10, u.eye[1] - 1, u.eye[2] + c.steer * .5)));
+    } else if (v.mode === 0) { const cc = Math.cos(v.camH), ss = Math.sin(v.camH), back = 6.1 + sp * .012; cam.position.set(c.x - cc * back, c.y + 2.25 - Math.sin(slope) * back * .8 + jx, c.z - ss * back); cam.lookAt(c.x + cc * 5, c.y + 1.05 + Math.sin(slope) * 5, c.z + ss * 5); }
+    else { const f = u.len + .05, y = .62; cam.position.set(c.x + cs * f, c.y + y + Math.sin(slope) * f + jx, c.z + sn * f); cam.lookAt(cam.position.x + cs * 10, cam.position.y + Math.sin(slope) * 10, cam.position.z + sn * 10); cam.rotateZ(c.roll * .5); }
+    if (v.head) { v.head.position.set(c.x + cs * 1.5, c.y + 1.1, c.z + sn * 1.5); v.head.target.position.set(c.x + cs * 26, c.y, c.z + sn * 26); }
+  }
+  function hud(v, dt) {
+    const c = v.car, q = v.q, trial = G.mode === 'trial', txt = (e, s) => { if (e._t !== s) { e._t = s; e.innerHTML = s; } };
+    txt(q.pos, trial ? '' : G.drift ? `${(c.score || 0).toLocaleString('en')}<small> points</small>` : `${c.pos || P.order(G).indexOf(c) + 1}<small> of ${G.cars.length}</small>`);
+    txt(q.lap, trial ? '' : G.drift ? `${Math.max(0, Math.ceil(DRIFT_TIME - G.time))} seconds left` : `Lap ${clamp(c.lap + 1, 1, G.laps)} of ${G.laps}`);
+    const cur = trial && c.top === undefined ? 0 : (c.done || G.time) - (c.done ? 0 : c.lapStart);
+    if (c.dlost) { c.dlost = 0; v.dT = 1.2; txt(q.drift, 'Wall! Drift points lost'); } else if (c.dp > 15) { v.dT = 0; txt(q.drift, `Drift <b>${Math.round(c.dp)}</b> ×${c.mult}`); } else if (c.banked) { v.dT = 1.4; txt(q.drift, `+${c.banked} points`); c.banked = 0; } else if (!(v.dT > 0) || (v.dT -= dt) <= 0) txt(q.drift, '');
+    let s = `<b>${fmt(cur)}</b>`; if (c.best) s += `Best ${fmt(c.best)}<br>`;
+    if (trial) { const have = save.medals[G.T.def.id] || []; s += MEDALS.map((m, i) => `${m[0]} ${fmt(G.target * m[1])}${have.includes(i) ? ' ✓' : ''}`).join('<br>'); if (c.top === undefined) s = 'The clock starts<br>at the line' + s.slice(s.indexOf('</b>') + 4).replace(/^/, '<br>'); } if (G.drift && !two) s = DRIFT.map(m => `${m[0]} ${m[1].toLocaleString('en')}`).join('<br>'); else if (G.drift) s = ''; txt(q.times, s);
+    txt(q.spd, String(Math.round(Math.abs(c.speed) * 3.6))); txt(q.gear, c.gear === 0 ? 'R' : c.spec.ev ? 'E' : String(c.gear)); q.rev.style.width = c.rpm * 100 + '%'; q.rev.className = c.rpm > .92 ? 'hot' : '';
+    const p = G.T.S[c.idx], wrong = (c.vx * p.tx + c.vz * p.tz) < -4 && !c.done && !G.drift;
+    if (wrong) say(v, 'Wrong way!', .3);
+    const pm = c.menu ? c.menu.i + (c.menu.ready ? 'r' : '') : ''; if (pm !== v.pm) { v.pm = pm; q.pit.hidden = !c.menu; if (c.menu) { v.msgT = 0; q.msg.innerHTML = ''; q.pit.innerHTML = `<h3>What should the crew do?</h3>${c.menu.jobs.map((j, i) => `<div data-j="${i}" class="${i === c.menu.i ? 'on' : ''}"><span>${jobName(j)}${i === 0 ? ' (good now)' : ''}</span><span>${j.time ? j.time.toFixed(1) + ' s' : ''}</span></div>`).join('')}<p>${fingers ? 'Tap what you want' : two ? v === G.views[0] ? 'W and S to choose, Space to start' : 'Up and down to choose, Enter to start' : 'Up and down to choose, Space or Enter to start'}. Or click.</p>`; } }
+    if (c.menu) { /* the menu is open */ }
+    else if (c.serv > 0) say(v, `Pit stop ${c.serv.toFixed(1)}<small>${jobName(c.work)}</small>`, .2);
+    else if (G.pits && !c.done && c.pitting && !c.served) say(v, 'Stop here!<small>Brake until the car stands still</small>', .2);
+    else if (G.wear && !c.done && Math.min(c.fuel > .101 ? c.fuel : 1, c.tyre) < .22 && G.laps - c.prog / G.T.L > Math.min(c.fuel > .101 ? c.fuel : 1, c.tyre) * G.range * c.hold && !(v.warn > G.time) && !(v.msgT > 0)) { v.warn = G.time + 14; say(v, `${c.fuel > .101 && c.fuel < c.tyre ? 'Little fuel left' : 'Your tyres are worn'}<small>Drive to the pit, on the right after the start line</small>`, 3); beep(330, .25); }
+    if (G.wear || G.pits && G.weather) { const pc = x => Math.ceil(x * 100), row = (n, x) => `<span>${n}</span><i><b class="${x < .25 ? 'low' : ''}" style="width:${pc(x)}%"></b></i>`; txt(q.stat, (G.wear ? row('Tyres', c.tyre) + row('Fuel', c.fuel) : '') + `<em>${c.kind === 'rain' ? 'Rain tyres' : 'Dry tyres'}${G.wet > .4 ? ', wet road' : ''}</em>`); }
+    if (v.msgT > 0 && (v.msgT -= dt) <= 0) q.msg.innerHTML = '';
+    v.mt = (v.mt || 0) - dt; if (v.mt > 0) return; v.mt = .06; if (v.mode === 1 && v.inside) dials(v);
+    const g = q.cv.getContext('2d'); g.clearRect(0, 0, 340, 300); const f = mapFit(G.T, 340, 300, 22); g.lineJoin = 'round'; g.strokeStyle = '#000a'; g.lineWidth = 15; mapPath(g, G.T, f); g.strokeStyle = '#f4f1e8'; g.lineWidth = 7; mapPath(g, G.T, f);
+    if (G.pits) { const p = G.T.at(Math.round(120 / G.T.ds)), [x, y] = f({ x: p.x + p.nx * 34, z: p.z + p.nz * 34 }); g.fillStyle = '#ffc82e'; g.font = 'bold 30px Bahnschrift, Arial'; g.textAlign = 'center'; g.fillText('P', x, y + 14); }
+    for (const o of [...G.cars].sort((a, b) => (a.me != null) - (b.me != null))) { const [x, y] = f(o); g.beginPath(); g.arc(x, y, o === c ? 12 : 8, 0, 7); g.fillStyle = o.color; g.fill(); g.lineWidth = o === c ? 5 : 2; g.strokeStyle = o === c ? '#ffc82e' : '#14171c'; g.stroke(); }
+  }
+  function dials(v) { // rev counter, speed and gear behind the steering wheel
+    const c = v.car, { cv, tex } = v.inside.userData, g = cv.getContext('2d'); g.fillStyle = '#0a0c10'; g.fillRect(0, 0, 512, 240);
+    const arc = (a, b, col, w) => { g.beginPath(); g.arc(125, 128, 88, a, b); g.strokeStyle = col; g.lineWidth = w; g.stroke(); }, A = r => 2.36 + r * 4.71;
+    arc(A(0), A(.88), '#5c636d', 10); arc(A(.88), A(1), '#d8322a', 10); for (let i = 0; i <= 8; i++) { const a = A(i / 8); g.beginPath(); g.moveTo(125 + Math.cos(a) * 66, 128 + Math.sin(a) * 66); g.lineTo(125 + Math.cos(a) * 82, 128 + Math.sin(a) * 82); g.strokeStyle = '#f4f1e8'; g.lineWidth = 5; g.stroke(); }
+    const a = A(c.rpm); g.beginPath(); g.moveTo(125, 128); g.lineTo(125 + Math.cos(a) * 80, 128 + Math.sin(a) * 80); g.strokeStyle = '#ffc82e'; g.lineWidth = 9; g.lineCap = 'round'; g.stroke(); g.lineCap = 'butt';
+    g.fillStyle = '#f4f1e8'; g.textAlign = 'center'; g.font = 'bold 118px Bahnschrift, Arial'; g.fillText(Math.round(Math.abs(c.speed) * 3.6), 365, 140); g.font = '34px Bahnschrift, Arial'; g.fillStyle = '#a9adb3'; g.fillText('km/h', 330, 196); g.fillStyle = '#ffc82e'; g.font = 'bold 60px Bahnschrift, Arial'; g.fillText(c.gear === 0 ? 'R' : c.spec.ev ? 'E' : c.gear, 440, 204); tex.needsUpdate = true;
+  }
+  function mapFit(T, w, h, m) { if (!T.bb) { const X = T.S.map(p => p.x), Z = T.S.map(p => p.z); T.bb = [Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z)]; } const [a, b, c, d] = T.bb, k = Math.min((w - 2 * m) / (b - a), (h - 2 * m) / (d - c)); return p => [w / 2 + (p.x - (a + b) / 2) * k, h / 2 + (p.z - (c + d) / 2) * k]; }
+  function mapPath(g, T, f) { g.beginPath(); for (let i = 0; i < T.n; i += 3) g.lineTo(...f(T.S[i])); g.closePath(); g.stroke(); }
+
+  // lower the picture resolution when the computer is too slow, raise it again when there is room
+  const maxRes = Math.min(devicePixelRatio, 1.75); let res = maxRes, slow = 0, fast = 0;
+  function adapt(ms) {
+    if (!G || paused || ms > 200) return; if (ms > 21) { slow += ms; fast = 0; } else { slow = Math.max(0, slow - ms); fast += ms; }
+    if (slow > 700 && res > .6) { res = Math.max(.6, res * .85); renderer.setPixelRatio(res); slow = 0; } else if (fast > 12000 && res < maxRes) { res = Math.min(maxRes, res * 1.1); renderer.setPixelRatio(res); fast = 0; }
+  }
+  let lastT = 0, spinA = 2.5;
+  function size() { const w = innerWidth, h = innerHeight, c = renderer.domElement, r = renderer.getPixelRatio(); if (c.width !== Math.floor(w * r) || c.height !== Math.floor(h * r)) renderer.setSize(w, h, false); return [w, h]; }
+  function frame(t) {
+    requestAnimationFrame(frame); adapt(t - lastT); const dt = Math.min(.05, (t - lastT) / 1000 || 0); lastT = t; const [w, h] = size();
+    if (G) {
+      if (!paused) update(dt); sound(); const n = G.views.length, sun = G.w.sun, d = G.w.th.dir;
+      G.views.forEach((v, i) => {
+        const vh = h / n, y = h - (i + 1) * vh, c = v.car; v.cam.aspect = w / vh; v.cam.updateProjectionMatrix(); renderer.setViewport(0, y, w, vh); renderer.setScissor(0, y, w, vh);
+        const fx = c.x + Math.cos(c.h) * 28, fz = c.z + Math.sin(c.h) * 28; sun.target.position.set(fx, c.y, fz); sun.position.set(fx + d[0] * 150, c.y + d[1] * 150, fz + d[2] * 150);
+        const u = c.mesh.userData, sit = v.mode === 1 && v.inside; c.mesh.visible = v.mode < 2; if (sit) { u.body.children.forEach(o => { o.visible = o === v.inside; }); }
+        if (G.drops) { const u = G.drops.material.uniforms; u.uCam.value.copy(v.cam.position); u.uV.value.set(c.vx, 0, c.vz); }
+        renderer.render(G.w.scene, v.cam); c.mesh.visible = true; if (sit) u.body.children.forEach(o => { o.visible = o !== v.inside; });
+      });
+    } else {
+      sound(); spinA += dt * .35; table.rotation.y = spinA; const wide = w > 760, mw = wide ? menu.offsetWidth : 0;
+      roomCam.fov = 36; roomCam.aspect = w / h; roomCam.position.set(0, 2.5, wide ? 11 : 13); roomCam.lookAt(0, .75, 0); roomCam.updateProjectionMatrix();
+      if (wide) roomCam.setViewOffset(w, h, -mw / 2, 0, w, h); else roomCam.setViewOffset(w, h, 0, h * .3, w, h);
+      renderer.setViewport(0, 0, w, h); renderer.setScissor(0, 0, w, h); renderer.render(room, roomCam);
+    }
+  }
+
+  // ---------- menus ----------
+  let act = {};
+  function page(html, acts, full) { act = acts; menu.innerHTML = html; menu.hidden = false; menu.className = full ? 'full' : ''; menu.scrollTop = 0; menu.querySelectorAll('canvas[data-t]').forEach(c => { const T = P.buildTrack(TRACKS[c.dataset.t]), g = c.getContext('2d'); g.strokeStyle = c.closest('.on') ? '#14171c' : '#f4f1e8'; g.lineWidth = 5; g.lineJoin = 'round'; mapPath(g, T, mapFit(T, c.width, c.height, 8)); }); }
+  menu.onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; const y = menu.scrollTop, [a, x] = b.dataset.a.split(':'); act[a](x); menu.scrollTop = y; };
+  const back = '<button data-a="home">Back</button>', trackPick = sel => `<div><h3>Track</h3><div class="pick">${TRACKS.map((t, i) => `<button class="${i === sel ? 'on' : ''}" data-a="track:${i}"><canvas data-t="${i}" width="260" height="156"></canvas>${t.name}<small>${t.text}</small></button>`).join('')}</div></div>`;
+  const barRow = (n, v, u) => `<span>${n}</span><i><b style="width:${clamp(v, .03, 1) * 100}%"></b></i><span>${u}</span>`;
+  function bars(s) { const f = P.figures(s); return `<div class="bars">${barRow('Top speed', s.top * 3.6 / 400, Math.round(s.top * 3.6) + ' km/h')}${barRow('0 to 100 km/h', 2.2 / f.sprint, f.sprint.toFixed(1) + ' s')}${barRow('Corner grip', (s.grip - .6) / 1.5, s.grip.toFixed(2) + ' g')}${barRow('Stops from 100 in', 21 / f.stop, Math.round(f.stop) + ' m')}${barRow('Power', s.hp / 1200, Math.round(s.hp) + ' hp')}${barRow('Weight', s.mass / 2000, Math.round(s.mass) + ' kg')}${barRow('Tyres and fuel', s.hold / 2.3, s.hold > 1.01 ? 'last ' + Math.round(s.hold * 100 - 100) + '% longer' : 'normal')}${barRow('On grass', (s.off - .3) / .65, s.off > .8 ? 'very good' : s.off > .6 ? 'good' : 'slow')}</div>`; }
+  const carCards = (list, sel, a, note) => `<div class="pick">${list.map(c => { const o = save.owned[c.id], s = P.spec(c, !two && o ? o.up : {}); return `<button class="${c.id === sel ? 'on' : ''}" data-a="${a}:${c.id}"><img src="${pic('car', c.id)}" alt="">${c.name}<small>${Math.round(s.top * 3.6)} km/h, 0 to 100 in ${P.figures(s).sprint.toFixed(1)} s</small>${note ? `<small>${note(c)}</small>` : ''}</button>`; }).join('')}</div>`;
+  const driverCards = (sel, a) => `<div class="pick">${DRIVERS.map(d => `<button class="${d.id === sel ? 'on' : ''}" data-a="${a}:${d.id}"><img src="${pic('driver', d.id)}" alt="">${d.name}<small>${d.perk}</small></button>`).join('')}</div>`;
+  const mySpec = () => P.spec(carOf(save.cur), mine().up, driverOf(save.driver));
+  const myPick = () => `<div><h3>Your car</h3>${carCards(LIST.filter(c => save.owned[c.id]), save.cur, 'mycar')}</div>${bars(mySpec())}<div><h3>Your driver</h3>${driverCards(save.driver, 'mydriver')}</div>`;
+  const lapPick = () => `<div><h3>Laps</h3><div class="row">${[1, 2, 3, 5, 8].map(n => `<button class="${n === setup.laps ? 'on' : ''}" data-a="laps:${n}">${n}</button>`).join('')}</div></div>`;
+  const choice = (a, sel, list) => `<div class="row">${list.map(([k, n]) => `<button class="${k === sel ? 'on' : ''}" data-a="${a}:${k}">${n}</button>`).join('')}</div>`;
+  const skyPick = () => `<div><h3>Weather</h3>${choice('weather', setup.weather, [['sun', 'Dry'], ['rain', 'Rain'], ['change', 'Changing']])}</div><div><h3>Time of day</h3>${choice('time', setup.time || usual(setup.track), [['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night'], ['fast', 'Day turns into night']])}</div>`;
+  const wearPick = () => `<div><h3>Tyre wear and fuel</h3>${choice('wear', setup.wear ? '1' : '', [['', 'Off'], ['1', 'On, with pit stops']])}${setup.wear ? '<p style="margin-top:8px">Your fuel never drops below 10%, so you can always finish. But worn tyres slide, so a stop can still be worth it. In better cars, tyres and fuel last longer, so you need fewer stops. The pit is on the right, just after the start line. Drive in and brake until you stand still. Then choose new tyres, fuel or a repair with up and down, and press Space.</p>' : ''}</div>`;
+  const leaguePick = () => `<div><h3>Opponents</h3><div class="pick">${LEAGUES.map((l, i) => `<button class="${i === setup.league ? 'on' : ''}" data-a="league:${i}">${l.name}<small>${l.text}. 1st place: ${cr(l.prize)}</small></button>`).join('')}</div></div>`;
+  const pickers = again => ({ home, mycar: x => { save.cur = x; store(); show(x, mine().color); again(); }, mydriver: x => { save.driver = x; store(); show(save.cur, mine().color); again(); }, track: x => { setup.track = +x; again(); }, laps: x => { setup.laps = +x; again(); }, weather: x => { setup.weather = x; again(); }, time: x => { setup.time = x; again(); }, wear: x => { setup.wear = save.wear = !!x; store(); again(); }, league: x => { setup.league = +x; again(); } });
+
+  // ---------- career ----------
+  const rivalOf = r => r.dr === save.driver ? DRIVERS.find(d => d.id === 'mira') : driverOf(r.dr); // you cannot race against yourself
+  const isDone = (c, e) => !!save.career[c + '.' + e], doneIn = c => CAREER[c].events.filter((e, i) => isDone(c, i)).length, open = c => !c || doneIn(c - 1) === CAREER[c - 1].events.length;
+  const chapter = () => { const i = CAREER.findIndex((c, k) => doneIn(k) < c.events.length); return i < 0 ? CAREER.length : i; }, canRace = (c, e) => open(c) && (!CAREER[c].events[e].rival || CAREER[c].events.every((x, i) => x.rival || isDone(c, i)));
+  const title = e => e.rival ? 'Duel with ' + rivalOf(e.rival).name : e.name;
+  const goalText = e => e.mode === 'drift' ? `Get ${e.goal.toLocaleString('en')} drift points` : e.mode === 'trial' ? `Win the ${MEDALS[e.goal][0].toLowerCase()} medal in a time trial` : e.rival ? `Beat ${rivalOf(e.rival).name} in the ${carOf(e.rival.car).name}` : e.goal === 1 ? 'Win the race' : `Finish in the first ${e.goal}`;
+  const SKY = { rain: 'in the rain', change: 'with changing weather' }, TOD = { sunset: 'at sunset', fast: 'day turns into night', night: 'at night' };
+  const where = e => [TRACKS[e.track].name, e.laps ? e.laps + ' laps' : '', SKY[e.weather], TOD[e.time], e.wear ? 'with tyre wear and fuel' : ''].filter(Boolean).join(', ');
+  // called on the result screen: pays the prize once and says what comes next
+  function careerEnd(ok) {
+    const { c, e } = G.career, ch = CAREER[c], ev = ch.events[e], first = ok && !isDone(c, e); let html = '';
+    if (first) {
+      save.career[c + '.' + e] = 1; save.cr += ev.pay; html = `<h3>Career</h3><p>Goal reached: ${goalText(ev)}.</p><p class="money">Career prize: +${cr(ev.pay)}, you now have ${cr(save.cr)}</p>`;
+      if (doneIn(c) === ch.events.length) {
+        const car = carOf(ch.prize);
+        if (save.owned[car.id]) { const m = Math.round(car.price / 2); save.cr += m; html += `<h2>Chapter "${ch.name}" finished!</h2><p class="money">You already have the ${car.name}, so you get ${cr(m)}.</p>`; }
+        else { save.owned[car.id] = { up: {}, color: car.color }; html += `<h2>You won a new car!</h2><div class="pick"><div><img src="${pic('car', car.id)}" alt="">${car.name}</div></div><p>It is in your garage now. ${car.text}</p>`; }
+        html += c + 1 < CAREER.length ? `<p>The next chapter is open: ${CAREER[c + 1].name}.</p>` : '<h2>You are the champion of Kerb Kings!</h2>';
+      }
+      store();
+    } else html = `<h3>Career</h3><p>${ok ? 'You did it again! The career prize is only paid once.' : 'Not yet. Your goal: ' + goalText(ev) + '.'}</p>`;
+    return `${html}<div class="row"><button class="go" data-a="${ok ? 'career' : 'again'}">${ok ? 'Go on' : 'Try again'}</button>${ok ? '<button data-a="again">Drive it again</button>' : '<button data-a="career">Career</button>'}<button data-a="home">Menu</button></div>`;
+  }
+  function leave() { if (G) cleanup(); cup = null; paused = false; over.hidden = true; two = false; show(save.cur, mine().color); }
+  function careerMenu() {
+    leave(); const now = chapter(), all = CAREER.reduce((n, c) => n + c.events.length, 0), won = CAREER.reduce((n, c, i) => n + doneIn(i), 0);
+    const part = i => { const ch = CAREER[i], car = carOf(ch.prize), is = open(i); return `<div><h2>${i + 1}. ${ch.name}</h2><p>${!is ? 'Finish the chapter before this one first.' : i < now ? 'Finished!' : ch.tip}</p></div>
+      ${is ? `<div class="modes">${ch.events.map((e, k) => { const can = canRace(i, k); return `<button data-a="ev:${i}.${k}" ${can ? '' : 'disabled'}>${isDone(i, k) ? '✓ ' : ''}${title(e)}<small>${can ? goalText(e) + '. ' + where(e) : 'Do the other three events first'}</small></button>`; }).join('')}</div>` : ''}
+      <div class="row"><img src="${pic('car', car.id)}" alt="" style="width:120px;border-radius:2px"><p>${i < now ? 'You won this car: ' : 'Win this car: '}${car.name}</p></div>`; };
+    const order = now < CAREER.length ? [now, ...CAREER.keys()].filter((x, k, l) => l.indexOf(x) === k) : [...CAREER.keys()];
+    page(`<div class="top"><h2>Career</h2><span class="money">${cr(save.cr)}</span></div><p>${now === CAREER.length ? 'You are the champion of Kerb Kings! You can still drive every event again.' : `${won} of ${all} events done. Win all four events of a chapter to get a new car.`}</p>${order.map(part).join('')}<div class="row">${back}</div>`, { home, ev: x => careerEvent(...x.split('.').map(Number)) });
+  }
+  function careerEvent(c, e) {
+    const ev = CAREER[c].events[e], again = () => careerEvent(c, e), r = ev.rival && rivalOf(ev.rival);
+    page(`<h2>${title(ev)}</h2>${r ? `<div class="row"><img src="${pic('driver', r.id)}" alt="" style="width:130px;border-radius:2px"><p style="flex:1">${r.name}: “${ev.say}”</p></div>` : ''}<p>Goal: ${goalText(ev)}.</p><p>${where(ev)}.</p><p class="money">${isDone(c, e) ? 'Done! The prize is already yours.' : 'Prize: ' + cr(ev.pay)}</p>${ev.mode === 'trial' ? `<p>Lap time you need with this car: ${fmt(P.lapEstimate(P.buildTrack(TRACKS[ev.track]), mySpec()) * MEDALS[ev.goal][1])}</p>` : ''}<div class="row"><button class="go" data-a="go">Start</button><button data-a="career">Back</button></div>${myPick()}`,
+      { ...pickers(again), career: careerMenu, go: () => start({ mode: ev.mode, track: ev.track, laps: ev.laps, league: ev.league, skill: ev.skill, weather: ev.weather || 'sun', time: ev.time || '', wear: !!ev.wear, rival: ev.rival, career: { c, e, goal: ev.goal } }) });
+  }
+
+  function home() {
+    leave();
+    page(`<h1>Kerb Kings</h1><div class="top"><p>${driverOf(save.driver).name} drives the ${carOf(save.cur).name}</p><span class="money">${cr(save.cr)}</span></div>
+      <div class="modes"><button class="go" data-a="career">Career<small>${chapter() < CAREER.length ? `Chapter ${chapter() + 1} of ${CAREER.length}: ${CAREER[chapter()].name}` : "You are the champion!"}</small></button>
+      <button data-a="race">Race<small>One race against five drivers</small></button>
+      <button data-a="duo">2 players<small>Split screen on one keyboard, all cars free</small></button>
+      <button data-a="cup">Cup<small>Four tracks, points and a big prize</small></button>
+      <button data-a="trial">Time trial<small>Beat the clock and your own ghost, win medals</small></button>
+      <button data-a="drift">Drift<small>Slide for points, 90 seconds</small></button>
+      <button data-a="garage">Garage<small>Buy cars, make them faster, paint them</small></button>
+      <button data-a="drivers">Driver<small>Choose one, or make your own</small></button></div>${keyHelp()}`, { career: careerMenu, race: raceMenu, duo: duoMenu, cup: cupMenu, trial: trialMenu, drift: driftMenu, garage: () => garage(save.cur), drivers: driverMenu });
+  }
+  function driverMenu() { page(`<h2>Driver</h2><p>Every driver is a little better at one thing.</p>${driverCards(save.driver, 'mydriver')}<div class="row"><button class="go" data-a="make" ${save.custom.length > 5 ? 'disabled' : ''}>Make your own driver</button>${save.custom.some(d => d.id === save.driver) ? `<button data-a="edit">Change ${driverOf(save.driver).name}</button>` : ''}${back}</div>`,
+    { ...pickers(driverMenu), edit: () => editDriver(driverOf(save.driver)), make: () => { const d = useSkill({ id: 'my' + Date.now(), name: 'New driver', skin: '#e3ae86', hair: '#4a3020', suit: '#2d6fa8', trim: '#ffc82e', long: 0 }, 'mira'); save.custom.push(d); DRIVERS.push(d); save.driver = d.id; store(); editDriver(d); } }); }
+  const SKINS = ['#f3cdb0', '#e3ae86', '#c98d62', '#a86f48', '#7a4c30', '#5e3a25'], HAIRS = ['#17110e', '#4a3020', '#a8431f', '#c9883a', '#e8d28a', '#8d9096', '#3a62b5', '#e07ba0'];
+  function editDriver(d) {
+    const fresh = () => { delete pics[d.id]; shown = ''; show(save.cur, mine().color, d.id); store(); }, set = k => x => { d[k] = x; editDriver(d); };
+    const sw = (k, list, label) => `<div><h3>${label}</h3><div class="row">${list.map(c => `<button class="sw ${d[k] === c ? 'on' : ''}" style="--c:${c}" data-a="${k}:${c}" aria-label="${label} ${c}"></button>`).join('')}</div></div>`;
+    fresh();
+    page(`<h2>Your driver</h2><div><h3><label for="dname">Name</label></h3><input id="dname" maxlength="14" autocomplete="off" value="${d.name}"></div>${sw('suit', COLORS, 'Suit and helmet')}${sw('trim', COLORS, 'Stripes and gloves')}${sw('skin', SKINS, 'Skin')}${sw('hair', HAIRS, 'Hair colour')}<div><h3>Hair</h3><div class="row"><button class="${d.long ? '' : 'on'}" data-a="long:">Short</button><button class="${d.long ? 'on' : ''}" data-a="long:1">Long</button></div></div><div><h3>Special skill</h3><div class="pick">${SKILLS.map(s => `<button class="${d.skill === s.id ? 'on' : ''}" data-a="skill:${s.id}">${s.perk}</button>`).join('')}</div></div><div class="row"><button class="go" data-a="done">Done</button><button data-a="del">Delete driver</button></div>`,
+      { suit: set('suit'), trim: set('trim'), skin: set('skin'), hair: set('hair'), long: x => { d.long = x ? 1 : 0; editDriver(d); }, skill: x => { useSkill(d, x); editDriver(d); }, done: driverMenu,
+        del: () => { save.custom = save.custom.filter(o => o !== d); DRIVERS.splice(DRIVERS.indexOf(d), 1); save.driver = 'mira'; duo.drivers = duo.drivers.map((id, i) => id === d.id ? ['mira', 'otto'][i] : id); store(); show(save.cur, mine().color); driverMenu(); } });
+    const i = $('#dname'); i.oninput = () => { d.name = i.value.replace(/[^\p{L}\p{N} .'-]/gu, '').replace(/'/g, '’').trim() || 'New driver'; store(); }; i.onkeydown = e => { if (e.key === 'Enter') i.blur(); };
+  }
+  function raceMenu() { page(`<h2>Race</h2>${trackPick(setup.track)}${myPick()}${leaguePick()}${lapPick()}${skyPick()}${wearPick()}<div class="row"><button class="go" data-a="go">Start race</button>${back}</div>`, { ...pickers(raceMenu), go: () => start({ mode: 'race', ...setup }) }); }
+  function cupMenu() { page(`<h2>Cup</h2><p>Drive all four tracks. The winner of each race gets 10 points, then 7, 5, 3, 2 and 1. The first three in the cup win extra money.</p>${leaguePick()}${myPick()}<p>The weather changes from race to race: a dry day, an evening that turns into night, a rainy race, and a night with surprises.</p>${wearPick()}<p>Cups won: ${LEAGUES.map((l, i) => `${l.name} ${save.cups[i] || 0}`).join(', ')}</p><div class="row"><button class="go" data-a="go">Start cup</button>${back}</div>`, { ...pickers(cupMenu), go: () => { cup = { round: 0, pts: {}, league: setup.league }; cupRace(); } }); }
+  function cupRace() { start({ mode: 'cup', track: cup.round, laps: 3, league: cup.league, wear: setup.wear, ...[{ weather: 'sun', time: 'day' }, { weather: 'sun', time: 'fast' }, { weather: 'rain', time: 'day' }, { weather: 'change', time: 'night' }][cup.round] }); }
+  function trialMenu() {
+    const T = P.buildTrack(TRACKS[setup.track]), est = P.lapEstimate(T, mySpec()), have = save.medals[T.def.id] || [];
+    page(`<h2>Time trial</h2><p>You are alone on the track. The medal times fit the car you drive, so every car can win gold.</p>${trackPick(setup.track)}${myPick()}<table><tr><th>Medal</th><th>Lap time</th><th>Prize</th></tr>${MEDALS.map((m, i) => `<tr class="${have.includes(i) ? 'me' : ''}"><td>${m[0]}</td><td>${fmt(est * m[1])}</td><td>${have.includes(i) ? 'Won' : cr(m[2])}</td></tr>`).join('')}</table><p>Your best lap here: ${fmt(save.best[T.def.id])}</p><div class="row"><button class="go" data-a="go">Start</button>${back}</div>`, { ...pickers(trialMenu), go: () => start({ mode: 'trial', track: setup.track }) });
+  }
+  function driftMenu() {
+    const d = save.drift[TRACKS[setup.track].id] || { best: 0, medals: [] };
+    page(`<h2>Drift</h2><p>Steer into a corner, tap the handbrake (Space, or the Drift button on an iPad) and stay on the gas. Steer more for a wider slide, steer the other way to end it. Long drifts count up to five times. If you hit a wall, you lose the points of that drift.</p>${trackPick(setup.track)}${skyPick()}${myPick()}<table><tr><th>Medal</th><th>Points</th><th>Prize</th></tr>${DRIFT.map((m, i) => `<tr class="${d.medals.includes(i) ? 'me' : ''}"><td>${m[0]}</td><td>${m[1].toLocaleString('en')}</td><td>${d.medals.includes(i) ? 'Won' : cr(m[2])}</td></tr>`).join('')}</table><p>Your record here: ${d.best.toLocaleString('en')} points</p><div class="row"><button class="go" data-a="go">Start</button>${back}</div>`, { ...pickers(driftMenu), go: () => start({ mode: 'drift', track: setup.track, weather: setup.weather, time: setup.time }) });
+  }
+  function duoMenu() {
+    two = true; const cars = k => `<div><h3>Player ${k + 1} (${k ? 'bottom, arrow keys' : 'top, W A S D'})</h3>${carCards(LIST, duo.cars[k], 'car' + k)}</div>${bars(P.spec(carOf(duo.cars[k]), {}, driverOf(duo.drivers[k])))}<div><h3>Driver for player ${k + 1}</h3>${driverCards(duo.drivers[k], 'dr' + k)}</div>`, see = k => show(duo.cars[k], k ? '#3a62b5' : '#d8322a', duo.drivers[k]);
+    page(`<h2>2 players</h2><div class="row"><button class="${duo.drift ? '' : 'on'}" data-a="game:">Race</button><button class="${duo.drift ? 'on' : ''}" data-a="game:1">Drift battle, 90 seconds</button></div>${cars(0)}${cars(1)}${trackPick(setup.track)}${skyPick()}${duo.drift ? '' : `${lapPick()}${wearPick()}<div><h3>Computer drivers</h3><div class="row"><button class="${duo.ai ? 'on' : ''}" data-a="ai:1">4 drivers</button><button class="${duo.ai ? '' : 'on'}" data-a="ai:">Only us</button></div></div>`}${keyHelp()}<div class="row"><button class="go" data-a="go">Start race</button>${back}</div>`,
+      { ...pickers(duoMenu), car0: x => { duo.cars[0] = x; see(0); duoMenu(); }, car1: x => { duo.cars[1] = x; see(1); duoMenu(); }, dr0: x => { duo.drivers[0] = x; see(0); duoMenu(); }, dr1: x => { duo.drivers[1] = x; see(1); duoMenu(); }, ai: x => { duo.ai = !!x; duoMenu(); }, game: x => { duo.drift = !!x; duoMenu(); }, go: () => start({ mode: 'duo', track: setup.track, laps: setup.laps, cars: [...duo.cars], drivers: [...duo.drivers], ai: duo.ai, drift: duo.drift, weather: setup.weather, time: setup.time, wear: setup.wear }) });
+  }
+  function garage(id) {
+    const c = carOf(id), own = save.owned[id], s = P.spec(c, own ? own.up : {}); show(id, own ? own.color : c.color);
+    page(`<div class="top"><h2>Garage</h2><span class="money">${cr(save.cr)}</span></div><div><h2>${c.name}</h2><p>${c.text}</p></div>${bars(s)}
+      ${own ? `${save.cur === id ? '<p>You drive this car.</p>' : '<button class="go" data-a="use">Drive this car</button>'}<div><h3>Upgrades</h3><div class="pick">${Object.entries(UPGRADES).map(([k, u]) => { const l = own.up[k] || 0, p = P.upgradePrice(c, l); return `<button data-a="up:${k}" ${l > 2 || p > save.cr ? 'disabled' : ''}>${u.name} ${l}/3<small>${l > 2 ? 'Finished' : u.text + ', ' + cr(p)}</small></button>`; }).join('')}</div></div><div><h3>Paint</h3><div class="row">${COLORS.map(k => `<button class="sw ${own.color === k ? 'on' : ''}" style="--c:${k}" data-a="paint:${k}" aria-label="Paint ${k}"></button>`).join('')}</div></div>`
+        : `<button class="go" data-a="buy" ${c.price > save.cr ? 'disabled' : ''}>Buy for ${cr(c.price)}</button>${c.price > save.cr ? `<p>You need ${cr(c.price - save.cr)} more. Win races and medals to earn it.</p>` : ''}`}<div><h3>All cars</h3>${carCards(LIST, id, 'see', k => save.owned[k.id] ? 'Yours' : cr(k.price))}</div><div class="row">${back}</div>`,
+      { home, see: x => { garage(x); setTimeout(() => { menu.scrollTop = 0; }); }, use: () => { save.cur = id; store(); garage(id); }, buy: () => { if (save.cr < c.price) return; save.cr -= c.price; save.owned[id] = { up: {}, color: c.color }; save.cur = id; store(); garage(id); }, paint: x => { own.color = x; delete pics[id]; store(); garage(id); }, up: k => { const l = own.up[k] || 0, p = P.upgradePrice(c, l); if (l > 2 || p > save.cr) return; save.cr -= p; own.up[k] = l + 1; store(); garage(id); } });
+  }
+  window.KK = { get G() { return G; }, save, start, results };
+  home(); requestAnimationFrame(frame);
+})();

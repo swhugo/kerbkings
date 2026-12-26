@@ -1,0 +1,7 @@
+{
+  "name": "kerbkings",
+  "version": "1.0.0",
+  "description": "Kerb Kings: 3D car racing game with garage, cup, time trial and split screen",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "test": "node test.js" }
+}
