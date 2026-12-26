@@ -14,8 +14,9 @@
   const MEDALS = [['Gold', 1, 3000], ['Silver', 1.06, 1500], ['Bronze', 1.14, 800]];
 
   // ---------- saved game ----------
-  let save = { cr: 2000, owned: { pico: { up: {}, color: '#e8b820' } }, cur: 'pico', medals: {}, best: {}, ghost: {}, cups: {}, drift: {}, sound: true, driver: 'mira', cam: 0, custom: [], career: {} };
+  let save = { cr: 2000, owned: { pico: { up: {}, color: Models.CUP } }, cur: 'pico', medals: {}, best: {}, ghost: {}, cups: {}, drift: {}, sound: true, driver: 'mira', cam: 0, custom: [], career: {} };
   try { save = Object.assign(save, JSON.parse(localStorage.kerbkings || '{}')); } catch { }
+  if (!save.cupPaint) { save.cupPaint = true; if (save.owned.pico) save.owned.pico.color = Models.CUP; } // everybody gets the new race paint once
   const store = () => { try { localStorage.kerbkings = JSON.stringify(save); } catch { } };
   const SKILLS = DRIVERS.slice(); // the built-in drivers, their skills can be used for your own drivers
   const useSkill = (d, id) => { const k = SKILLS.find(s => s.id === id) || SKILLS[0]; d.skill = k.id; d.perk = k.perk; d.b = k.b; return d; };
@@ -24,7 +25,8 @@
 
   // ---------- graphics ----------
   const renderer = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: true });
-  renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.setScissorTest(true);
+  renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.45; // light like in a camera
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.setScissorTest(true);
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   const pm = new THREE.PMREMGenerator(renderer);
   const envs = {};
@@ -114,6 +116,9 @@
     }
   }
   function beep(freq, len = .15, vol = .25) { if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(); o.type = 'square'; o.frequency.value = freq; g.gain.setValueAtTime(vol, ac.currentTime); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + len); o.connect(g); g.connect(master); o.start(); o.stop(ac.currentTime + len); }
+  function wheelGun(vol) { // brrrt
+    if (!ac || vol < .05) return; const t = ac.currentTime, o = ac.createOscillator(), n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(95, t); o.frequency.linearRampToValueAtTime(210, t + .3); n.buffer = noise; f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 1.2; g.gain.setValueAtTime(.22 * vol, t); g.gain.setValueAtTime(.22 * vol, t + .3); g.gain.exponentialRampToValueAtTime(.001, t + .42); o.connect(g); n.connect(f); f.connect(g); g.connect(master); o.start(t); n.start(t, Math.random()); o.stop(t + .45); n.stop(t + .45);
+  }
   function thump(v) { if (!ac) return; const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); n.buffer = noise; f.type = 'lowpass'; f.frequency.value = 420; g.gain.setValueAtTime(Math.min(.9, v * .09), ac.currentTime); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + .22); n.connect(f); f.connect(g); g.connect(master); n.start(0, Math.random()); n.stop(ac.currentTime + .25); }
   function sound() {
     if (!ac) return; const t = ac.currentTime; master.gain.setTargetAtTime(save.sound && G && !paused ? .55 : 0, t, .05);
@@ -136,14 +141,14 @@
   let G = null, paused = false, cup = null, setup = { track: 0, laps: 3, league: 0, weather: 'sun', time: '', wear: save.wear !== false }, duo = { cars: ['tarn', 'tarn'], drivers: ['mira', 'otto'], ai: true, drift: false };
   const worlds = {};
   function world(T) {
-    if (worlds.id === T.def.id) return worlds.w;
+    if (worlds.id === T.key) return worlds.w;
     if (worlds.w) worlds.w.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) for (const m of [].concat(o.material)) { if (m.map) m.map.dispose(); m.dispose(); } });
     const w = World.build(T), scene = new THREE.Scene(); scene.add(w.group);
     // keep outdoor reflections for the cars, but let sun and sky light the ground
     w.group.traverse(o => { if (o.material) for (const m of [].concat(o.material)) if ('envMapIntensity' in m) m.envMapIntensity = .3; });
     scene.fog = new THREE.Fog(w.th.fog, 250, 1700);
     const sun = new THREE.DirectionalLight(w.th.sun, w.th.sunI * .62); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 1, far: 320 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .05; scene.add(sun, sun.target);
-    Object.assign(worlds, { id: T.def.id, w: { ...w, scene, sun } }); return worlds.w;
+    Object.assign(worlds, { id: T.key, w: { ...w, scene, sun } }); return worlds.w;
   }
 
   // a box of falling rain that follows the camera; the shader moves the drops
@@ -168,16 +173,16 @@
   function start(o) { $('#load').hidden = false; menu.hidden = true; over.hidden = true; setTimeout(() => { begin(o); $('#load').hidden = true; }, 60); }
   function begin(o) {
     if (G) cleanup();
-    const def = TRACKS[o.track], T = P.buildTrack(def), w = world(T); two = o.mode === 'duo';
+    const def = TRACKS[o.track], pits = !!o.wear && !o.test && o.laps !== 0 && o.mode !== 'trial' && o.mode !== 'drift' && !o.drift, T = P.buildTrack(def, pits), w = world(T); two = o.mode === 'duo';
     G = { ...o, T, w, time: 0, laps: o.mode === 'trial' || o.mode === 'drift' || o.drift ? 0 : o.laps, flying: o.mode === 'trial', cars: [], views: [], go: false, count: 0, lit: 0, bits: [], acc: 0, fx: effects(w.scene), again: o, drift: o.mode === 'drift' || !!o.drift };
     // weather, time of day, tyres and fuel
     G.span = G.drift ? DRIFT_TIME : (G.laps || 3) * P.lapEstimate(T, P.spec(carOf(two ? o.cars[0] : save.cur)));
     G.tod = TIMES[o.time || usual(o.track)]; G.rain = G.wet = 0; G.weather = null;
     if (o.weather === 'rain') { G.weather = { from: -99, to: 1e9 }; G.rain = G.wet = 1; } else if (o.weather === 'change') { const f = G.span * (.12 + Math.random() * .25); G.weather = { from: f, to: f + G.span * .42 }; }
-    G.wear = !!o.wear && G.laps > 0; G.pits = G.laps > 0; G.range = G.laps < 3 ? G.laps + 1 : G.laps * .62;
-    G.onPit = (c, what) => { if (what === 'done' && c.work.r) repair(c); if (what === 'start' && c.ai && c.me == null) { G.views.forEach(v => { if (!(v.msgT > 0) && !v.car.menu && !v.car.serv) say(v, `<small>${c.name} is in the pit</small>`, 2); }); return; } const v = G.views.find(v => v.car === c); if (v && what === 'done') { say(v, 'Go!<small>' + jobName(c.work) + '</small>', 1.5); beep(880, .4); } };
+    G.wear = !!o.wear && G.laps > 0; G.pits = pits; G.range = G.laps < 3 ? G.laps + 1 : G.laps * .62;
+    G.onPit = (c, what) => { if (what === 'done' && c.work.r) repair(c); if (what === 'start' && c.ai && c.me == null) { G.views.forEach(v => { if (!(v.msgT > 0) && !v.car.menu && !v.car.serv) say(v, `<small>${c.name} is in the pit</small>`, 2); }); return; } const v = G.views.find(v => v.car === c); if (v && what === 'done') { say(v, 'Go!<small>' + (c.work.time ? c.work.time.toFixed(1) + ' seconds, ' : '') + jobName(c.work).toLowerCase() + '</small>', 1.8); beep(880, .4); } };
     if (G.weather) { G.drops = makeRain(); w.scene.add(G.drops); }
-    const entries = [], mineToo = { me: 0, id: save.cur, color: mine().color, up: mine().up, name: 'You', skill: .95, dr: driverOf(save.driver) };
+    const lent = o.test && carOf(o.test), entries = [], mineToo = { me: 0, id: lent ? lent.id : save.cur, color: lent ? lent.color : mine().color, up: lent ? {} : mine().up, name: 'You', skill: .95, dr: driverOf(save.driver) };
     const others = DRIVERS.filter(d => two ? !o.drivers.includes(d.id) : d.id !== save.driver);
     if (o.mode === 'trial' || o.mode === 'drift') entries.push(mineToo);
     else {
@@ -192,11 +197,11 @@
       const C = carOf(e.id), c = P.newCar(T, P.spec(C, e.up, e.dr), o.mode === 'trial' ? -170 : -9 - i * 8, o.mode === 'trial' ? 0 : i % 2 ? 2.7 : -2.7);
       Object.assign(c, { name: e.name, color: e.color, skill: e.skill, num: e.me != null ? e.me + 1 : i + 11, lapStart: 0, skid: 0, me: e.me, hold: e.me != null ? c.spec.hold : 1, dr: e.dr, vy: c.y, roll: 0, pitch: 0, carId: e.id });
       c.mesh = Models.car(C.shape, e.color, c.num, false, e.dr); w.scene.add(c.mesh); G.cars.push(c);
-      if (G.wet) c.kind = 'rain';
+      c.slot = i; if (G.wet) c.kind = 'rain';
       if (e.me == null) { P.makeAI(T, c, e.skill); c.ai.slot = i; if (G.tod[1] > .4) { c.beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); c.beam.position.set(9.5, .06, 0); c.mesh.add(c.beam); } }
       else G.views[e.me] = view(c, e.me, two);
     });
-    if (o.mode === 'trial') { G.go = true; c0().inp.gas = 1; c0().vx = Math.cos(c0().h) * 22; c0().vz = Math.sin(c0().h) * 22; G.rec = []; G.target = P.lapEstimate(T, c0().spec); const gh = save.ghost[def.id]; if (gh) setGhost(gh); }
+    if (o.mode === 'trial') { G.go = true; c0().inp.gas = 1; c0().vx = Math.cos(c0().h) * 22; c0().vz = Math.sin(c0().h) * 22; G.rec = []; G.target = P.lapEstimate(T, c0().spec); const gh = save.ghost[def.id]; if (gh && !o.test) setGhost(gh); }
     if (G.tod[1] > .4) for (const v of G.views) { const s = new THREE.SpotLight('#fff2d0', 2.2, 75, .5, .6, 1.1); w.scene.add(s, s.target); v.head = s; }
     if (o.mode !== 'trial') G.count = G.wait = 5 + Math.random() * 2; else G.views[0].q.lights.hidden = true;
     lights(0); atmosphere(true);
@@ -219,7 +224,7 @@
   }
   const say = (v, html, t = 2.5) => { v.camMsg = false; v.q.msg.innerHTML = html; v.msgT = t; };
   function cleanup() {
-    for (const c of G.cars) G.w.scene.remove(c.mesh); for (const b of G.bits) G.w.scene.remove(b.m); if (G.ghost) G.w.scene.remove(G.ghost.mesh); for (const v of G.views) if (v.head) G.w.scene.remove(v.head, v.head.target);
+    for (const c of G.cars) { if (c.crew) c.crew.clear(); G.w.scene.remove(c.mesh); } for (const b of G.bits) G.w.scene.remove(b.m); if (G.ghost) G.w.scene.remove(G.ghost.mesh); for (const v of G.views) if (v.head) G.w.scene.remove(v.head, v.head.target);
     if (G.drops) { G.w.scene.remove(G.drops); G.drops.geometry.dispose(); G.drops.material.dispose(); }
     G.fx.remove(); $('#huds').innerHTML = ''; $('#split').hidden = true; pads(false); G = null;
   }
@@ -227,6 +232,7 @@
   function lapDone(c, t) {
     if (G.drift) return;
     const v = G.views.find(v => v.car === c); if (!v) return;
+    if (G.test) { G.rec = []; say(v, fmt(t) + `<small>${c.best === t && c.lap > 1 ? 'Your best lap in this test' : 'Test drive'}</small>`, 3); return beep(700, .3); } // a test drive wins nothing
     if (G.mode === 'trial') {
       const id = G.T.def.id, old = save.best[id]; let html = fmt(t), won = 0;
       const got = MEDALS.findIndex(m => t <= G.target * m[1]);
@@ -274,28 +280,48 @@
     panel(`<h2>${title}</h2><table><tr><th></th><th>Driver</th><th>Car</th><th>Time</th><th>Best lap</th></tr>${rows.map((r, i) => `<tr class="${r.c.me != null ? 'me' : ''}"><td>${i + 1}</td><td>${r.c.name}</td><td>${carOf(r.c.carId).name}</td><td>${i ? '+' + (r.t - rows[0].t).toFixed(1) + ' s' : fmt(r.t)}</td><td>${fmt(r.c.best)}</td></tr>`).join('')}</table>${extra}<div class="row">${btn}</div>`);
   }
   function panel(html) { box.innerHTML = html; over.hidden = false; const b = box.querySelector('.go'); if (b) b.focus(); }
-  function pause() { if (!G || G.over) return; paused = true; panel(`<h2>Pause</h2>${keyHelp()}<div class="row"><button class="go" data-a="resume">Keep racing</button><button data-a="restart">Restart</button><button data-a="home">${G.mode === 'cup' ? 'Leave the cup' : 'Menu'}</button>${G.career ? '<button data-a="career">Career</button>' : ''}</div>`); }
+  function pause() { if (!G || G.over) return; paused = true; panel(`<h2>Pause</h2>${keyHelp()}<div class="row"><button class="go" data-a="resume">Keep racing</button><button data-a="restart">Restart</button><button data-a="home">${G.mode === 'cup' ? 'Leave the cup' : 'Menu'}</button>${G.career ? '<button data-a="career">Career</button>' : ''}${G.test ? '<button data-a="garage">Back to the garage</button>' : ''}</div>`); }
   function resume() { paused = false; over.hidden = true; }
   const keyHelp = () => two ? '<table><tr><th></th><th>Player 1 (top)</th><th>Player 2 (bottom)</th></tr><tr><td>Drive</td><td>W A S D</td><td>Arrow keys</td></tr><tr><td>Handbrake</td><td>Space</td><td>Enter or right Shift</td></tr><tr><td>Camera</td><td>C</td><td>.</td></tr><tr><td>Back on the road</td><td>R</td><td>,</td></tr></table><p>Esc pauses, M turns the sound on or off. Two gamepads work too.</p>'
     + '<p>To drift: steer, tap the handbrake, and stay on the gas. Steer the other way to stop.</p>'
-    : '<dl><dt>Arrows or W A S D</dt><dd>Steer, gas and brake</dd><dt>Space</dt><dd>Handbrake. To drift: steer, tap it, and stay on the gas</dd><dt>C</dt><dd>Change the camera</dd><dt>R</dt><dd>Back on the road</dd><dt>Esc</dt><dd>Pause</dd><dt>M</dt><dd>Sound on or off</dd><dt>iPad</dt><dd>Buttons for everything show up when you touch the screen</dd></dl>';
-  box.onclick = e => { const a = e.target.closest('button')?.dataset.a; if (!a) return; if (a === 'resume') resume(); else if (a === 'home') home(); else if (a === 'next') cupRace(); else if (a === 'career') careerMenu(); else start(G.again); };
+    : '<dl><dt>Arrows or W A S D</dt><dd>Steer, gas and brake</dd><dt>Space</dt><dd>Handbrake. To drift: steer, tap it, and stay on the gas. Tap it again to stop drifting</dd><dt>C</dt><dd>Change the camera</dd><dt>R</dt><dd>Back on the road</dd><dt>Esc</dt><dd>Pause</dd><dt>M</dt><dd>Sound on or off</dd><dt>iPad</dt><dd>Buttons for everything show up when you touch the screen</dd></dl>';
+  box.onclick = e => { const a = e.target.closest('button')?.dataset.a; if (!a) return; if (a === 'resume') resume(); else if (a === 'home') home(); else if (a === 'next') cupRace(); else if (a === 'career') careerMenu(); else if (a === 'garage') { const id = G.test; leave(); garage(id); } else start(G.again); };
 
   // ---------- smoke and tyre marks ----------
+  const MUD = { alps: '#6b4524', coast: '#6f4d2a', desert: '#8a5630' }; // the city has no grass
   function effects(scene) {
+    // mud tracks: a tread pattern with soft edges, colour and strength are kept in the corners
+    const tc = document.createElement('canvas'); tc.width = 32; tc.height = 64; { const t = tc.getContext('2d'), e = t.createLinearGradient(0, 0, 32, 0); e.addColorStop(0, 'rgba(255,255,255,0)'); e.addColorStop(.18, 'rgba(255,255,255,.8)'); e.addColorStop(.82, 'rgba(255,255,255,.8)'); e.addColorStop(1, 'rgba(255,255,255,0)'); t.fillStyle = e; t.fillRect(0, 0, 32, 64); t.strokeStyle = '#fff'; t.lineWidth = 5; for (let y = -16; y < 80; y += 16) { t.beginPath(); t.moveTo(5, y + 9); t.lineTo(16, y); t.lineTo(27, y + 9); t.stroke(); } }
+    const treadT = new THREE.CanvasTexture(tc); treadT.wrapT = THREE.RepeatWrapping; treadT.anisotropy = 4;
+    const MN = 2400, mg = new THREE.BufferGeometry(), mp = new Float32Array(MN * 18), mu = new Float32Array(MN * 12), ma = new Float32Array(MN * 24), mn = new Float32Array(MN * 18); for (let i = 1; i < mn.length; i += 3) mn[i] = 1; let mk = 0;
+    mg.setAttribute('position', new THREE.BufferAttribute(mp, 3)); mg.setAttribute('uv', new THREE.BufferAttribute(mu, 2)); mg.setAttribute('color', new THREE.BufferAttribute(ma, 4)); mg.setAttribute('normal', new THREE.BufferAttribute(mn, 3));
+    const mud = new THREE.Mesh(mg, new THREE.MeshLambertMaterial({ map: treadT, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); mud.frustumCulled = false; mud.receiveShadow = true; scene.add(mud); const tint = new THREE.Color();
     const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, 'rgba(255,255,255,.8)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64);
     const tex = new THREE.CanvasTexture(cv), puffs = [...Array(90)].map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; scene.add(s); return s; }); let pi = 0;
     const N = 900, geo = new THREE.BufferGeometry(), pos = new Float32Array(N * 18); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); let mi = 0;
     const marks = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#0b0b0d', transparent: true, opacity: .42, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); marks.frustumCulled = false; scene.add(marks);
     return {
       puff(x, y, z, col) { const s = puffs[pi = (pi + 1) % 90]; s.position.set(x, y + .3, z); s.scale.setScalar(.8); s.material.color.set(col); s.life = 1; s.visible = true; },
+      mud(c, T, dt) { // each back wheel on its own: deep tracks in the grass, and dirty tyres that get clean again on the road
+        const col = MUD[T.def.theme]; if (!col) return; const cs = Math.cos(c.h), sn = Math.sin(c.h); c.dirt = c.dirt || [0, 0]; c.mt = c.mt || [null, null]; tint.set(col);
+        for (const k of [0, 1]) {
+          const s = k ? -.75 : .75, x = c.x - cs * 1.3 - sn * s, z = c.z - sn * 1.3 + cs * s, lat = c.lat + (x - c.x) * c.nx + (z - c.z) * c.nz, grass = Math.abs(lat) > T.hw + 1.1 && !T.S[c.idx].br && !T.S[c.idx].tn && !P.paved(T, { s: c.s, lat }), v = Math.abs(c.speed);
+          c.dirt[k] = grass ? Math.min(1, c.dirt[k] + v * dt * .5) : Math.max(0, c.dirt[k] - v * dt / 28); const a = grass ? .55 + .4 * c.dirt[k] : c.dirt[k] * .6, y = c.y + .045, o = c.mt[k];
+          if (a < .03) { c.mt[k] = null; continue; } if (!o) { c.mt[k] = { x, z, y, d: 0, a: 0 }; continue; }
+          const dx = x - o.x, dz = z - o.z, l = Math.hypot(dx, dz); if (l < .45) continue; if (l > 5) { c.mt[k] = { x, z, y, d: 0, a: 0 }; continue; }
+          const w = grass ? .2 : .13, nx = -dz / l * w, nz = dx / l * w, q = { x, z, y, d: o.d + l / .7, a, nx, nz }, px = o.nx === undefined ? nx : o.nx, pz = o.nz === undefined ? nz : o.nz;
+          const A = [o.x + px, o.y, o.z + pz], B = [o.x - px, o.y, o.z - pz], C = [x + nx, y, z + nz], D = [x - nx, y, z - nz], c0 = [tint.r, tint.g, tint.b, o.a], c1 = [tint.r, tint.g, tint.b, a];
+          mp.set([...A, ...B, ...C, ...B, ...D, ...C], mk * 18); mu.set([0, o.d, 1, o.d, 0, q.d, 1, o.d, 1, q.d, 0, q.d], mk * 12); ma.set([...c0, ...c0, ...c1, ...c0, ...c1, ...c1], mk * 24); mk = (mk + 1) % MN;
+          mg.attributes.position.needsUpdate = mg.attributes.uv.needsUpdate = mg.attributes.color.needsUpdate = true; c.mt[k] = q;
+        }
+      },
       mark(c) {
         const cs = Math.cos(c.h), sn = Math.sin(c.h), now = [1, -1].map(s => [c.x - cs * 1.3 - sn * .75 * s, c.z - sn * 1.3 + cs * .75 * s]);
         if (c.trail) now.forEach((p, k) => { const o = c.trail[k], dx = p[0] - o[0], dz = p[1] - o[1], l = Math.hypot(dx, dz) || 1, nx = -dz / l * .11, nz = dx / l * .11, y = c.y + .025, y0 = c.trail.y; if (l > 4) return; pos.set([o[0] + nx, y0, o[1] + nz, o[0] - nx, y0, o[1] - nz, p[0] + nx, y, p[1] + nz, o[0] - nx, y0, o[1] - nz, p[0] - nx, y, p[1] - nz, p[0] + nx, y, p[1] + nz], mi * 18); mi = (mi + 1) % N; });
         geo.attributes.position.needsUpdate = true; c.trail = now; c.trail.y = c.y + .025;
       },
       step(dt) { for (const s of puffs) if (s.visible) { s.life -= dt * 1.5; s.scale.addScalar(dt * 3.2); s.position.y += dt * .8; s.material.opacity = Math.max(0, s.life) * .4; if (s.life <= 0) s.visible = false; } },
-      remove() { puffs.forEach(s => { scene.remove(s); s.material.dispose(); }); scene.remove(marks); geo.dispose(); }
+      remove() { puffs.forEach(s => { scene.remove(s); s.material.dispose(); }); scene.remove(marks, mud); geo.dispose(); mg.dispose(); mud.material.dispose(); treadT.dispose(); }
     };
   }
 
@@ -346,19 +372,30 @@
       if (c.imp && c.imp.length) { let best = null; for (const h of c.imp) if (!best || h.v > best.v) best = h; c.imp.length = 0; if (best.v >= 3 || !(c.scrape > G.time)) { c.scrape = G.time + .12; damage(c, best); } }
       c.skid += (Math.min(1.5, c.slip * .35 + (c.braking && c.speed > 12 && c.inp.brake > .9 ? .25 : 0)) - c.skid) * Math.min(1, dt * 10);
       const skid = !c.off && G.go && Math.abs(c.speed) > 4 && c.skid > .22;
-      if (skid) G.fx.mark(c); else c.trail = null;
-      if ((skid && c.skid > .35 || c.off && Math.abs(c.speed) > 9) && Math.random() < dt * 30) G.fx.puff(c.x - Math.cos(c.h) * 1.6, c.y, c.z - Math.sin(c.h) * 1.6, c.off ? G.w.th.land : '#e6e6e6');
+      if (skid) G.fx.mark(c); else c.trail = null; if (G.go) G.fx.mud(c, G.T, dt);
+      if ((skid && c.skid > .35 || c.off && Math.abs(c.speed) > 9) && Math.random() < dt * 30) G.fx.puff(c.x - Math.cos(c.h) * 1.6, c.y, c.z - Math.sin(c.h) * 1.6, c.off ? MUD[G.T.def.theme] || G.w.th.land : '#e6e6e6');
       if (G.wet > .25 && c.speed > 14 && Math.random() < dt * 14 * G.wet) G.fx.puff(c.x - Math.cos(c.h) * 2.2, c.y, c.z - Math.sin(c.h) * 2.2, '#b9c4cc');
       if (c.hit > 2.5 && !c.thumped && c.me != null) { thump(c.hit); c.thumped = 1; } else if (c.hit < .5) c.thumped = 0;
-      pose(c, dt);
+      pose(c, dt); crews(c, dt);
     }
     G.fx.step(dt);
     if (G.ghost) { const d = G.ghost.d.d, k = (G.time - c0().lapStart) * 10, i = Math.floor(k), a = d[i], b = d[i + 1], m = G.ghost.mesh; m.visible = c0().top >= 0 && !!b; if (b) { const f = k - i; m.position.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f); m.rotation.y = -(a[3] + (b[3] - a[3]) * f); } }
     for (const v of G.views) { camera(v, dt); hud(v, dt); }
     if (G.drift && !G.over && G.time >= DRIFT_TIME) driftEnd();
     G.w.clock.value += dt; atmosphere(); if (G.drops) { G.drops.visible = G.rain > .01; G.drops.material.uniforms.uT.value += dt; G.drops.material.uniforms.uA.value = G.rain; }
-    if (G.weather && G.weather.to < 1e8) { const on = G.time > G.weather.from - 8, off = G.time > G.weather.to; if (on && !G.told) { G.told = 1; G.views.forEach(v => say(v, `Rain is coming!${G.pits ? '<small>Get rain tyres in the pit</small>' : ''}`, 3.5)); } if (off && G.told === 1) { G.told = 2; G.views.forEach(v => say(v, `The rain stops${G.pits ? '<small>The road dries, dry tyres will soon be faster</small>' : ''}`, 3.5)); } }
+    if (G.weather && G.weather.to < 1e8) { const on = G.time > G.weather.from - 8, off = G.time > G.weather.to; if (on && !G.told) { G.told = 1; G.views.forEach(v => say(v, `Rain is coming!${G.pits ? '<small>Get rain tyres in the pit</small>' : '<small>Your car gets rain tyres by itself</small>'}`, 3.5)); } if (off && G.told === 1) { G.told = 2; G.views.forEach(v => say(v, `The rain stops${G.pits ? '<small>The road dries, dry tyres will soon be faster</small>' : ''}`, 3.5)); } }
     if (G.end > 0 && (G.end -= dt) <= 0) results();
+  }
+  // the pit crew comes when a car drives into the pit lane, but only if somebody can see it
+  function crews(c, dt) {
+    if (!G.pits) return; const me = G.views.some(v => v.car === c);
+    if (!c.crew && c.slot !== undefined && !c.served && !c.done && (c.menu || c.serv > 0 || c.pitting && !c.free || c.ai && c.ai.pit && (c.s > G.T.L - 60 || c.s < P.boxAt(c))) && (me || G.views.some(v => Math.hypot(v.car.x - c.x, v.car.z - c.z) < 110))) {
+      const p = G.T.at(Math.round(P.boxAt(c) / G.T.ds)), l = G.T.hw + P.PIT.box; c.crew = Crew.make(G.w.scene, c, { x: p.x + p.nx * l, y: p.y, z: p.z + p.nz * l, h: Math.atan2(p.tz, p.tx), slope: Math.atan(p.slope) }, p.wr + .9 - l);
+    }
+    if (!c.crew) return;
+    const near = G.views.reduce((m, v) => Math.min(m, Math.hypot(v.car.x - c.x, v.car.z - c.z)), 1e9), vol = me ? 1 : Math.max(0, .6 - near / 60);
+    const stay = c.crew.update(dt, (what, m) => { if (what === 'gun') wheelGun(vol); if (what === 'jack' && vol > .1) thump(4 * vol); if (what === 'spark') { const q = m.getWorldPosition(new THREE.Vector3()); G.fx.puff(c.x + (q.x - c.x) * .75, c.y + .3, c.z + (q.z - c.z) * .75, '#ffd27a'); } });
+    if (!stay || !c.menu && !c.serv && !c.served && !c.pitting && !(c.ai && c.ai.pit)) { c.crew.clear(); c.crew = null; }
   }
   function pose(c, dt) {
     const m = c.mesh, u = m.userData, k = Math.min(1, dt * 7); m.position.set(c.x, c.y, c.z); m.rotation.order = 'YZX';
@@ -369,6 +406,12 @@
     u.tailM.emissiveIntensity = c.inp.brake ? 2.2 : .35;
   }
   function camera(v, dt) {
+    chase(v, dt); const c = v.car, cam = v.cam; // the TV camera shows the pit stop, but in the cockpit you stay in your seat
+    v.tv = clamp((v.tv || 0) + (v.mode !== 1 && (c.menu || c.serv > 0) ? dt * 1.8 : -dt * 2.2), 0, 1); if (!v.tv) { v.tvT = 0; return; }
+    v.tvT = (v.tvT || 0) + dt; const e = v.tv * v.tv * (3 - 2 * v.tv), a = c.h - 1.2 + Math.sin(v.tvT * .35) * .12, far = (two ? 7.8 : 7.2), at = cam.position.clone(), q = cam.quaternion.clone(), f = cam.fov;
+    cam.up.set(0, 1, 0); cam.position.set(c.x + Math.cos(a) * far, c.y + 3.1, c.z + Math.sin(a) * far); cam.lookAt(c.x, c.y + .45, c.z); cam.position.lerpVectors(at, cam.position.clone(), e); cam.quaternion.slerpQuaternions(q, cam.quaternion.clone(), e); cam.fov = f + ((two ? 46 : 50) - f) * e;
+  }
+  function chase(v, dt) {
     const c = v.car, cam = v.cam, sp = Math.abs(c.speed), cs = Math.cos(c.h), sn = Math.sin(c.h), u = c.mesh.userData;
     const slope = c.mesh.rotation.z; const look = c.h + (c.drift ? c.beta * .55 : 0); let d = Math.atan2(Math.sin(look - v.camH), Math.cos(look - v.camH)); v.camH += d * Math.min(1, dt * 5.5);
     cam.fov = (two ? 52 : 62) + sp * .16; const sh = sp > 45 ? (sp - 45) * .0006 : 0, jx = (Math.random() - .5) * sh + (c.hit > 3 ? (Math.random() - .5) * .15 : 0);
@@ -377,7 +420,7 @@
       if (!v.inside) { v.inside = Models.interior(carOf(c.carId).shape, c.color, c.dr); v.inside.visible = false; u.body.add(v.inside); (c.log || []).forEach(h => Models.dent([v.inside.userData.hood], h)); if (v.inside.userData.nose && !u.parts.front) v.inside.userData.nose.visible = false; }
       v.inside.userData.turn(c.steer); c.mesh.updateMatrixWorld(true); cam.fov = (two ? 50 : 60) + sp * .1;
       cam.position.set(...u.eye); u.body.localToWorld(cam.position); cam.up.set(0, 1, 0).transformDirection(u.body.matrixWorld);
-      cam.lookAt(u.body.localToWorld(new THREE.Vector3(u.eye[0] + 10, u.eye[1] - 1, u.eye[2] + c.steer * .5)));
+      cam.lookAt(u.body.localToWorld(new THREE.Vector3(u.eye[0] + 10, u.eye[1] - 1.6, u.eye[2] + c.steer * .5)));
     } else if (v.mode === 0) { const cc = Math.cos(v.camH), ss = Math.sin(v.camH), back = 6.1 + sp * .012; cam.position.set(c.x - cc * back, c.y + 2.25 - Math.sin(slope) * back * .8 + jx, c.z - ss * back); cam.lookAt(c.x + cc * 5, c.y + 1.05 + Math.sin(slope) * 5, c.z + ss * 5); }
     else { const f = u.len + .05, y = .62; cam.position.set(c.x + cs * f, c.y + y + Math.sin(slope) * f + jx, c.z + sn * f); cam.lookAt(cam.position.x + cs * 10, cam.position.y + Math.sin(slope) * 10, cam.position.z + sn * 10); cam.rotateZ(c.roll * .5); }
     if (v.head) { v.head.position.set(c.x + cs * 1.5, c.y + 1.1, c.z + sn * 1.5); v.head.target.position.set(c.x + cs * 26, c.y, c.z + sn * 26); }
@@ -389,28 +432,32 @@
     const cur = trial && c.top === undefined ? 0 : (c.done || G.time) - (c.done ? 0 : c.lapStart);
     if (c.dlost) { c.dlost = 0; v.dT = 1.2; txt(q.drift, 'Wall! Drift points lost'); } else if (c.dp > 15) { v.dT = 0; txt(q.drift, `Drift <b>${Math.round(c.dp)}</b> ×${c.mult}`); } else if (c.banked) { v.dT = 1.4; txt(q.drift, `+${c.banked} points`); c.banked = 0; } else if (!(v.dT > 0) || (v.dT -= dt) <= 0) txt(q.drift, '');
     let s = `<b>${fmt(cur)}</b>`; if (c.best) s += `Best ${fmt(c.best)}<br>`;
-    if (trial) { const have = save.medals[G.T.def.id] || []; s += MEDALS.map((m, i) => `${m[0]} ${fmt(G.target * m[1])}${have.includes(i) ? ' ✓' : ''}`).join('<br>'); if (c.top === undefined) s = 'The clock starts<br>at the line' + s.slice(s.indexOf('</b>') + 4).replace(/^/, '<br>'); } if (G.drift && !two) s = DRIFT.map(m => `${m[0]} ${m[1].toLocaleString('en')}`).join('<br>'); else if (G.drift) s = ''; txt(q.times, s);
+    if (G.test) { s = `Test drive<br><b>${carOf(G.test).name}</b><br>` + (c.top === undefined ? 'The clock starts<br>at the line' : s); } else if (trial) { const have = save.medals[G.T.def.id] || []; s += MEDALS.map((m, i) => `${m[0]} ${fmt(G.target * m[1])}${have.includes(i) ? ' ✓' : ''}`).join('<br>'); if (c.top === undefined) s = 'The clock starts<br>at the line' + s.slice(s.indexOf('</b>') + 4).replace(/^/, '<br>'); } if (G.drift && !two) s = DRIFT.map(m => `${m[0]} ${m[1].toLocaleString('en')}`).join('<br>'); else if (G.drift) s = ''; txt(q.times, s);
     txt(q.spd, String(Math.round(Math.abs(c.speed) * 3.6))); txt(q.gear, c.gear === 0 ? 'R' : c.spec.ev ? 'E' : String(c.gear)); q.rev.style.width = c.rpm * 100 + '%'; q.rev.className = c.rpm > .92 ? 'hot' : '';
     const p = G.T.S[c.idx], wrong = (c.vx * p.tx + c.vz * p.tz) < -4 && !c.done && !G.drift;
     if (wrong) say(v, 'Wrong way!', .3);
-    const pm = c.menu ? c.menu.i + (c.menu.ready ? 'r' : '') : ''; if (pm !== v.pm) { v.pm = pm; q.pit.hidden = !c.menu; if (c.menu) { v.msgT = 0; q.msg.innerHTML = ''; q.pit.innerHTML = `<h3>What should the crew do?</h3>${c.menu.jobs.map((j, i) => `<div data-j="${i}" class="${i === c.menu.i ? 'on' : ''}"><span>${jobName(j)}${i === 0 ? ' (good now)' : ''}</span><span>${j.time ? j.time.toFixed(1) + ' s' : ''}</span></div>`).join('')}<p>${fingers ? 'Tap what you want' : two ? v === G.views[0] ? 'W and S to choose, Space to start' : 'Up and down to choose, Enter to start' : 'Up and down to choose, Space or Enter to start'}. Or click.</p>`; } }
+    q.msg.classList.toggle('up', c.serv > 0); const pm = c.menu ? c.menu.i + (c.menu.ready ? 'r' : '') : ''; if (pm !== v.pm) { v.pm = pm; q.pit.hidden = !c.menu; if (c.menu) { v.msgT = 0; q.msg.innerHTML = ''; q.pit.innerHTML = `<h3>What should the crew do?</h3>${c.menu.jobs.map((j, i) => `<div data-j="${i}" class="${i === c.menu.i ? 'on' : ''}"><span>${jobName(j)}${i === 0 ? ' (good now)' : ''}</span><span>${j.time ? j.time.toFixed(1) + ' s' : ''}</span></div>`).join('')}<p>${fingers ? 'Tap what you want' : two ? v === G.views[0] ? 'W and S to choose, Space to start' : 'Up and down to choose, Enter to start' : 'Up and down to choose, Space or Enter to start'}. Or click.</p>`; } }
     if (c.menu) { /* the menu is open */ }
-    else if (c.serv > 0) say(v, `Pit stop ${c.serv.toFixed(1)}<small>${jobName(c.work)}</small>`, .2);
-    else if (G.pits && !c.done && c.pitting && !c.served) say(v, 'Stop here!<small>Brake until the car stands still</small>', .2);
-    else if (G.wear && !c.done && Math.min(c.fuel > .101 ? c.fuel : 1, c.tyre) < .22 && G.laps - c.prog / G.T.L > Math.min(c.fuel > .101 ? c.fuel : 1, c.tyre) * G.range * c.hold && !(v.warn > G.time) && !(v.msgT > 0)) { v.warn = G.time + 14; say(v, `${c.fuel > .101 && c.fuel < c.tyre ? 'Little fuel left' : 'Your tyres are worn'}<small>Drive to the pit, on the right after the start line</small>`, 3); beep(330, .25); }
+    else if (c.serv > 0) say(v, `<b class="tick">${(c.work.time - c.serv).toFixed(1)}</b><small>${jobName(c.work)}</small>`, .2);
+    else if (G.pits && !c.done && c.pitting && !c.served) say(v, c.free ? 'Stop here!<small>Brake until the car stands still</small>' : 'Pit lane, 60 km/h<small>The car drives to your crew by itself</small>', .2);
+    else if (G.pits && !c.done && c.pitting && c.served && !c.free && !(v.msgT > .2)) say(v, '<small>Pit lane, 60 km/h</small>', .2);
+    else if (G.wear && !c.done && Math.min(c.fuel > .101 ? c.fuel : 1, c.tyre) < .22 && G.laps - c.prog / G.T.L > Math.min(c.fuel > .101 ? c.fuel : 1, c.tyre) * G.range * c.hold && !(v.warn > G.time) && !(v.msgT > 0)) { v.warn = G.time + 14; say(v, `${c.fuel > .101 && c.fuel < c.tyre ? 'Little fuel left' : 'Your tyres are worn'}<small>Take the pit road: keep right at the start line</small>`, 3); beep(330, .25); }
     if (G.wear || G.pits && G.weather) { const pc = x => Math.ceil(x * 100), row = (n, x) => `<span>${n}</span><i><b class="${x < .25 ? 'low' : ''}" style="width:${pc(x)}%"></b></i>`; txt(q.stat, (G.wear ? row('Tyres', c.tyre) + row('Fuel', c.fuel) : '') + `<em>${c.kind === 'rain' ? 'Rain tyres' : 'Dry tyres'}${G.wet > .4 ? ', wet road' : ''}</em>`); }
     if (v.msgT > 0 && (v.msgT -= dt) <= 0) q.msg.innerHTML = '';
     v.mt = (v.mt || 0) - dt; if (v.mt > 0) return; v.mt = .06; if (v.mode === 1 && v.inside) dials(v);
     const g = q.cv.getContext('2d'); g.clearRect(0, 0, 340, 300); const f = mapFit(G.T, 340, 300, 22); g.lineJoin = 'round'; g.strokeStyle = '#000a'; g.lineWidth = 15; mapPath(g, G.T, f); g.strokeStyle = '#f4f1e8'; g.lineWidth = 7; mapPath(g, G.T, f);
-    if (G.pits) { const p = G.T.at(Math.round(120 / G.T.ds)), [x, y] = f({ x: p.x + p.nx * 34, z: p.z + p.nz * 34 }); g.fillStyle = '#ffc82e'; g.font = 'bold 30px Bahnschrift, Arial'; g.textAlign = 'center'; g.fillText('P', x, y + 14); }
+    if (G.pits) { g.beginPath(); for (let s = 44; s <= 256; s += 8) { const p = G.T.at(Math.round(s / G.T.ds)), o = (P.pitLane(s) + 2) * 3.4; g.lineTo(...f({ x: p.x + p.nx * o, z: p.z + p.nz * o })); } g.strokeStyle = '#ffc82e'; g.lineWidth = 4; g.stroke(); }
+    if (G.pits) { const p = G.T.at(Math.round(146 / G.T.ds)), [x, y] = f({ x: p.x + p.nx * 62, z: p.z + p.nz * 62 }); g.fillStyle = '#ffc82e'; g.font = 'bold 30px Bahnschrift, Arial'; g.textAlign = 'center'; g.fillText('P', x, y + 14); }
     for (const o of [...G.cars].sort((a, b) => (a.me != null) - (b.me != null))) { const [x, y] = f(o); g.beginPath(); g.arc(x, y, o === c ? 12 : 8, 0, 7); g.fillStyle = o.color; g.fill(); g.lineWidth = o === c ? 5 : 2; g.strokeStyle = o === c ? '#ffc82e' : '#14171c'; g.stroke(); }
   }
-  function dials(v) { // rev counter, speed and gear behind the steering wheel
-    const c = v.car, { cv, tex } = v.inside.userData, g = cv.getContext('2d'); g.fillStyle = '#0a0c10'; g.fillRect(0, 0, 512, 240);
-    const arc = (a, b, col, w) => { g.beginPath(); g.arc(125, 128, 88, a, b); g.strokeStyle = col; g.lineWidth = w; g.stroke(); }, A = r => 2.36 + r * 4.71;
-    arc(A(0), A(.88), '#5c636d', 10); arc(A(.88), A(1), '#d8322a', 10); for (let i = 0; i <= 8; i++) { const a = A(i / 8); g.beginPath(); g.moveTo(125 + Math.cos(a) * 66, 128 + Math.sin(a) * 66); g.lineTo(125 + Math.cos(a) * 82, 128 + Math.sin(a) * 82); g.strokeStyle = '#f4f1e8'; g.lineWidth = 5; g.stroke(); }
-    const a = A(c.rpm); g.beginPath(); g.moveTo(125, 128); g.lineTo(125 + Math.cos(a) * 80, 128 + Math.sin(a) * 80); g.strokeStyle = '#ffc82e'; g.lineWidth = 9; g.lineCap = 'round'; g.stroke(); g.lineCap = 'butt';
-    g.fillStyle = '#f4f1e8'; g.textAlign = 'center'; g.font = 'bold 118px Bahnschrift, Arial'; g.fillText(Math.round(Math.abs(c.speed) * 3.6), 365, 140); g.font = '34px Bahnschrift, Arial'; g.fillStyle = '#a9adb3'; g.fillText('km/h', 330, 196); g.fillStyle = '#ffc82e'; g.font = 'bold 60px Bahnschrift, Arial'; g.fillText(c.gear === 0 ? 'R' : c.spec.ev ? 'E' : c.gear, 440, 204); tex.needsUpdate = true;
+  const rear = [], rearCam = new THREE.PerspectiveCamera(19, 4, .3, 420); let rearN = 0;
+  function mirror(v, i) { // what is behind the car, small and only every few pictures, so it costs little
+    const m = v.inside.userData.mirror, r = rear[i] || (rear[i] = new THREE.WebGLRenderTarget(512, 128, { type: THREE.HalfFloatType })); if (m.map !== r.texture) { m.map = r.texture; m.color.set('#e8eef2'); m.needsUpdate = true; } else if (rearN++ % (res < 1 ? 7 : 3)) return;
+    const c = v.car, cs = Math.cos(c.h), sn = Math.sin(c.h), auto = renderer.shadowMap.autoUpdate, dr = G.drops && G.drops.visible; rearCam.far = v.cam.far; rearCam.updateProjectionMatrix(); rearCam.position.set(c.x - cs * 1.2, c.y + 1.25, c.z - sn * 1.2); rearCam.lookAt(c.x - cs * 20, c.y + .9 - Math.sin(c.mesh.rotation.z) * 20, c.z - sn * 20);
+    c.mesh.visible = false; if (G.drops) G.drops.visible = false; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(r); renderer.clear(); renderer.render(G.w.scene, rearCam); renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = auto; c.mesh.visible = true; if (G.drops) G.drops.visible = dr;
+  }
+  function dials(v) { // the instruments in the cockpit
+    const c = v.car; v.inside.userData.draw({ kmh: Math.round(Math.abs(c.speed) * 3.6), rpm: clamp(c.rpm || 0, 0, 1), gear: c.gear === 0 ? 'R' : c.spec.ev ? 'E' : String(c.gear), fuel: G.wear ? clamp(c.fuel, 0, 1) : 1 });
   }
   function mapFit(T, w, h, m) { if (!T.bb) { const X = T.S.map(p => p.x), Z = T.S.map(p => p.z); T.bb = [Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z)]; } const [a, b, c, d] = T.bb, k = Math.min((w - 2 * m) / (b - a), (h - 2 * m) / (d - c)); return p => [w / 2 + (p.x - (a + b) / 2) * k, h / 2 + (p.z - (c + d) / 2) * k]; }
   function mapPath(g, T, f) { g.beginPath(); for (let i = 0; i < T.n; i += 3) g.lineTo(...f(T.S[i])); g.closePath(); g.stroke(); }
@@ -432,7 +479,9 @@
         const fx = c.x + Math.cos(c.h) * 28, fz = c.z + Math.sin(c.h) * 28; sun.target.position.set(fx, c.y, fz); sun.position.set(fx + d[0] * 150, c.y + d[1] * 150, fz + d[2] * 150);
         const u = c.mesh.userData, sit = v.mode === 1 && v.inside; c.mesh.visible = v.mode < 2; if (sit) { u.body.children.forEach(o => { o.visible = o === v.inside; }); }
         if (G.drops) { const u = G.drops.material.uniforms; u.uCam.value.copy(v.cam.position); u.uV.value.set(c.vx, 0, c.vz); }
-        renderer.render(G.w.scene, v.cam); c.mesh.visible = true; if (sit) u.body.children.forEach(o => { o.visible = o !== v.inside; });
+        const seg = G.T.S[c.idx]; v.dim = (v.dim || 0) + ((seg.tn ? 1 : 0) - (v.dim || 0)) * Math.min(1, dt * 3); renderer.toneMappingExposure = 1.45 * (1 - .3 * v.dim); if (G.drops) G.drops.visible = G.rain > .01 && !seg.tn; // it is darker in a tunnel, and dry
+        if (sit) mirror(v, i);
+        renderer.render(G.w.scene, v.cam); renderer.toneMappingExposure = 1.45; c.mesh.visible = true; if (sit) u.body.children.forEach(o => { o.visible = o !== v.inside; });
       });
     } else {
       sound(); spinA += dt * .35; table.rotation.y = spinA; const wide = w > 760, mw = wide ? menu.offsetWidth : 0;
@@ -448,7 +497,7 @@
   menu.onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; const y = menu.scrollTop, [a, x] = b.dataset.a.split(':'); act[a](x); menu.scrollTop = y; };
   const back = '<button data-a="home">Back</button>', trackPick = sel => `<div><h3>Track</h3><div class="pick">${TRACKS.map((t, i) => `<button class="${i === sel ? 'on' : ''}" data-a="track:${i}"><canvas data-t="${i}" width="260" height="156"></canvas>${t.name}<small>${t.text}</small></button>`).join('')}</div></div>`;
   const barRow = (n, v, u) => `<span>${n}</span><i><b style="width:${clamp(v, .03, 1) * 100}%"></b></i><span>${u}</span>`;
-  function bars(s) { const f = P.figures(s); return `<div class="bars">${barRow('Top speed', s.top * 3.6 / 400, Math.round(s.top * 3.6) + ' km/h')}${barRow('0 to 100 km/h', 2.2 / f.sprint, f.sprint.toFixed(1) + ' s')}${barRow('Corner grip', (s.grip - .6) / 1.5, s.grip.toFixed(2) + ' g')}${barRow('Stops from 100 in', 21 / f.stop, Math.round(f.stop) + ' m')}${barRow('Power', s.hp / 1200, Math.round(s.hp) + ' hp')}${barRow('Weight', s.mass / 2000, Math.round(s.mass) + ' kg')}${barRow('Tyres and fuel', s.hold / 2.3, s.hold > 1.01 ? 'last ' + Math.round(s.hold * 100 - 100) + '% longer' : 'normal')}${barRow('On grass', (s.off - .3) / .65, s.off > .8 ? 'very good' : s.off > .6 ? 'good' : 'slow')}</div>`; }
+  function bars(s) { const f = P.figures(s); return `<div class="bars">${barRow('Top speed', s.top * 3.6 / 400, Math.round(s.top * 3.6) + ' km/h')}${barRow('0 to 100 km/h', 2.2 / f.sprint, f.sprint.toFixed(1) + ' s')}${barRow('Corner grip', (s.grip - .6) / 1.5, s.grip.toFixed(2) + ' g')}${barRow('Stops from 100 in', 13 / f.stop, Math.round(f.stop) + ' m')}${barRow('Power', s.hp / 1200, Math.round(s.hp) + ' hp')}${barRow('Weight', s.mass / 2000, Math.round(s.mass) + ' kg')}${barRow('Tyres and fuel', s.hold / 2.3, s.hold > 1.01 ? 'last ' + Math.round(s.hold * 100 - 100) + '% longer' : 'normal')}${barRow('On grass', (s.off - .3) / .65, s.off > .8 ? 'very good' : s.off > .6 ? 'good' : 'slow')}</div>`; }
   const carCards = (list, sel, a, note) => `<div class="pick">${list.map(c => { const o = save.owned[c.id], s = P.spec(c, !two && o ? o.up : {}); return `<button class="${c.id === sel ? 'on' : ''}" data-a="${a}:${c.id}"><img src="${pic('car', c.id)}" alt="">${c.name}<small>${Math.round(s.top * 3.6)} km/h, 0 to 100 in ${P.figures(s).sprint.toFixed(1)} s</small>${note ? `<small>${note(c)}</small>` : ''}</button>`; }).join('')}</div>`;
   const driverCards = (sel, a) => `<div class="pick">${DRIVERS.map(d => `<button class="${d.id === sel ? 'on' : ''}" data-a="${a}:${d.id}"><img src="${pic('driver', d.id)}" alt="">${d.name}<small>${d.perk}</small></button>`).join('')}</div>`;
   const mySpec = () => P.spec(carOf(save.cur), mine().up, driverOf(save.driver));
@@ -456,7 +505,7 @@
   const lapPick = () => `<div><h3>Laps</h3><div class="row">${[1, 2, 3, 5, 8].map(n => `<button class="${n === setup.laps ? 'on' : ''}" data-a="laps:${n}">${n}</button>`).join('')}</div></div>`;
   const choice = (a, sel, list) => `<div class="row">${list.map(([k, n]) => `<button class="${k === sel ? 'on' : ''}" data-a="${a}:${k}">${n}</button>`).join('')}</div>`;
   const skyPick = () => `<div><h3>Weather</h3>${choice('weather', setup.weather, [['sun', 'Dry'], ['rain', 'Rain'], ['change', 'Changing']])}</div><div><h3>Time of day</h3>${choice('time', setup.time || usual(setup.track), [['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night'], ['fast', 'Day turns into night']])}</div>`;
-  const wearPick = () => `<div><h3>Tyre wear and fuel</h3>${choice('wear', setup.wear ? '1' : '', [['', 'Off'], ['1', 'On, with pit stops']])}${setup.wear ? '<p style="margin-top:8px">Your fuel never drops below 10%, so you can always finish. But worn tyres slide, so a stop can still be worth it. In better cars, tyres and fuel last longer, so you need fewer stops. The pit is on the right, just after the start line. Drive in and brake until you stand still. Then choose new tyres, fuel or a repair with up and down, and press Space.</p>' : ''}</div>`;
+  const wearPick = () => `<div><h3>Tyre wear and fuel</h3>${choice('wear', setup.wear ? '1' : '', [['', 'Off, no pit stops'], ['1', 'On, with pit stops']])}${setup.wear ? '<p style="margin-top:8px">Your fuel never drops below 10%, so you can always finish. But worn tyres slide, so a stop can still be worth it. In better cars, tyres and fuel last longer, so you need fewer stops. The pit road leaves the track on the right, just after the start line, and runs behind a wall. Keep right and touch the white line, and the car goes to your crew by itself. Then choose new tyres, fuel or a repair with up and down, and press Space. Tyres with a blue ring are for rain, yellow is for a dry road. To stay out, steer left right after the entry.</p>' : ''}</div>`;
   const leaguePick = () => `<div><h3>Opponents</h3><div class="pick">${LEAGUES.map((l, i) => `<button class="${i === setup.league ? 'on' : ''}" data-a="league:${i}">${l.name}<small>${l.text}. 1st place: ${cr(l.prize)}</small></button>`).join('')}</div></div>`;
   const pickers = again => ({ home, mycar: x => { save.cur = x; store(); show(x, mine().color); again(); }, mydriver: x => { save.driver = x; store(); show(save.cur, mine().color); again(); }, track: x => { setup.track = +x; again(); }, laps: x => { setup.laps = +x; again(); }, weather: x => { setup.weather = x; again(); }, time: x => { setup.time = x; again(); }, wear: x => { setup.wear = save.wear = !!x; store(); again(); }, league: x => { setup.league = +x; again(); } });
 
@@ -504,7 +553,7 @@
       <div class="modes"><button class="go" data-a="career">Career<small>${chapter() < CAREER.length ? `Chapter ${chapter() + 1} of ${CAREER.length}: ${CAREER[chapter()].name}` : "You are the champion!"}</small></button>
       <button data-a="race">Race<small>One race against five drivers</small></button>
       <button data-a="duo">2 players<small>Split screen on one keyboard, all cars free</small></button>
-      <button data-a="cup">Cup<small>Four tracks, points and a big prize</small></button>
+      <button data-a="cup">Cup<small>Four races, points and a big prize</small></button>
       <button data-a="trial">Time trial<small>Beat the clock and your own ghost, win medals</small></button>
       <button data-a="drift">Drift<small>Slide for points, 90 seconds</small></button>
       <button data-a="garage">Garage<small>Buy cars, make them faster, paint them</small></button>
@@ -523,7 +572,7 @@
     const i = $('#dname'); i.oninput = () => { d.name = i.value.replace(/[^\p{L}\p{N} .'-]/gu, '').replace(/'/g, '’').trim() || 'New driver'; store(); }; i.onkeydown = e => { if (e.key === 'Enter') i.blur(); };
   }
   function raceMenu() { page(`<h2>Race</h2>${trackPick(setup.track)}${myPick()}${leaguePick()}${lapPick()}${skyPick()}${wearPick()}<div class="row"><button class="go" data-a="go">Start race</button>${back}</div>`, { ...pickers(raceMenu), go: () => start({ mode: 'race', ...setup }) }); }
-  function cupMenu() { page(`<h2>Cup</h2><p>Drive all four tracks. The winner of each race gets 10 points, then 7, 5, 3, 2 and 1. The first three in the cup win extra money.</p>${leaguePick()}${myPick()}<p>The weather changes from race to race: a dry day, an evening that turns into night, a rainy race, and a night with surprises.</p>${wearPick()}<p>Cups won: ${LEAGUES.map((l, i) => `${l.name} ${save.cups[i] || 0}`).join(', ')}</p><div class="row"><button class="go" data-a="go">Start cup</button>${back}</div>`, { ...pickers(cupMenu), go: () => { cup = { round: 0, pts: {}, league: setup.league }; cupRace(); } }); }
+  function cupMenu() { page(`<h2>Cup</h2><p>Four races on four tracks. The winner of each race gets 10 points, then 7, 5, 3, 2 and 1. The first three in the cup win extra money.</p>${leaguePick()}${myPick()}<p>The weather changes from race to race: a dry day, an evening that turns into night, a rainy race, and a night with surprises.</p>${wearPick()}<p>Cups won: ${LEAGUES.map((l, i) => `${l.name} ${save.cups[i] || 0}`).join(', ')}</p><div class="row"><button class="go" data-a="go">Start cup</button>${back}</div>`, { ...pickers(cupMenu), go: () => { cup = { round: 0, pts: {}, league: setup.league }; cupRace(); } }); }
   function cupRace() { start({ mode: 'cup', track: cup.round, laps: 3, league: cup.league, wear: setup.wear, ...[{ weather: 'sun', time: 'day' }, { weather: 'sun', time: 'fast' }, { weather: 'rain', time: 'day' }, { weather: 'change', time: 'night' }][cup.round] }); }
   function trialMenu() {
     const T = P.buildTrack(TRACKS[setup.track]), est = P.lapEstimate(T, mySpec()), have = save.medals[T.def.id] || [];
@@ -531,19 +580,23 @@
   }
   function driftMenu() {
     const d = save.drift[TRACKS[setup.track].id] || { best: 0, medals: [] };
-    page(`<h2>Drift</h2><p>Steer into a corner, tap the handbrake (Space, or the Drift button on an iPad) and stay on the gas. Steer more for a wider slide, steer the other way to end it. Long drifts count up to five times. If you hit a wall, you lose the points of that drift.</p>${trackPick(setup.track)}${skyPick()}${myPick()}<table><tr><th>Medal</th><th>Points</th><th>Prize</th></tr>${DRIFT.map((m, i) => `<tr class="${d.medals.includes(i) ? 'me' : ''}"><td>${m[0]}</td><td>${m[1].toLocaleString('en')}</td><td>${d.medals.includes(i) ? 'Won' : cr(m[2])}</td></tr>`).join('')}</table><p>Your record here: ${d.best.toLocaleString('en')} points</p><div class="row"><button class="go" data-a="go">Start</button>${back}</div>`, { ...pickers(driftMenu), go: () => start({ mode: 'drift', track: setup.track, weather: setup.weather, time: setup.time }) });
+    page(`<h2>Drift</h2><p>Steer into a corner, tap the handbrake (Space, or the Drift button on an iPad) and stay on the gas. Steer more for a wider slide, tap the handbrake again to stop. Long drifts count up to five times. If you hit a wall, you lose the points of that drift.</p>${trackPick(setup.track)}${skyPick()}${myPick()}<table><tr><th>Medal</th><th>Points</th><th>Prize</th></tr>${DRIFT.map((m, i) => `<tr class="${d.medals.includes(i) ? 'me' : ''}"><td>${m[0]}</td><td>${m[1].toLocaleString('en')}</td><td>${d.medals.includes(i) ? 'Won' : cr(m[2])}</td></tr>`).join('')}</table><p>Your record here: ${d.best.toLocaleString('en')} points</p><div class="row"><button class="go" data-a="go">Start</button>${back}</div>`, { ...pickers(driftMenu), go: () => start({ mode: 'drift', track: setup.track, weather: setup.weather, time: setup.time }) });
   }
   function duoMenu() {
     two = true; const cars = k => `<div><h3>Player ${k + 1} (${k ? 'bottom, arrow keys' : 'top, W A S D'})</h3>${carCards(LIST, duo.cars[k], 'car' + k)}</div>${bars(P.spec(carOf(duo.cars[k]), {}, driverOf(duo.drivers[k])))}<div><h3>Driver for player ${k + 1}</h3>${driverCards(duo.drivers[k], 'dr' + k)}</div>`, see = k => show(duo.cars[k], k ? '#3a62b5' : '#d8322a', duo.drivers[k]);
     page(`<h2>2 players</h2><div class="row"><button class="${duo.drift ? '' : 'on'}" data-a="game:">Race</button><button class="${duo.drift ? 'on' : ''}" data-a="game:1">Drift battle, 90 seconds</button></div>${cars(0)}${cars(1)}${trackPick(setup.track)}${skyPick()}${duo.drift ? '' : `${lapPick()}${wearPick()}<div><h3>Computer drivers</h3><div class="row"><button class="${duo.ai ? 'on' : ''}" data-a="ai:1">4 drivers</button><button class="${duo.ai ? '' : 'on'}" data-a="ai:">Only us</button></div></div>`}${keyHelp()}<div class="row"><button class="go" data-a="go">Start race</button>${back}</div>`,
       { ...pickers(duoMenu), car0: x => { duo.cars[0] = x; see(0); duoMenu(); }, car1: x => { duo.cars[1] = x; see(1); duoMenu(); }, dr0: x => { duo.drivers[0] = x; see(0); duoMenu(); }, dr1: x => { duo.drivers[1] = x; see(1); duoMenu(); }, ai: x => { duo.ai = !!x; duoMenu(); }, game: x => { duo.drift = !!x; duoMenu(); }, go: () => start({ mode: 'duo', track: setup.track, laps: setup.laps, cars: [...duo.cars], drivers: [...duo.drivers], ai: duo.ai, drift: duo.drift, weather: setup.weather, time: setup.time, wear: setup.wear }) });
   }
+  function testMenu(id) { // drive a car before you buy it
+    show(id, carOf(id).color); page(`<h2>Test drive: ${carOf(id).name}</h2><p>Try this car for free, as long as you want. You are alone on the track, and you can not win money or medals. Press Esc or Pause to go back to the garage.</p><div class="row"><button class="go" data-a="go">Start the test drive</button><button data-a="shop">Back to the garage</button></div>${trackPick(setup.track)}${skyPick()}`,
+      { ...pickers(() => testMenu(id)), shop: () => garage(id), go: () => start({ mode: 'trial', test: id, track: setup.track, weather: setup.weather, time: setup.time }) });
+  }
   function garage(id) {
     const c = carOf(id), own = save.owned[id], s = P.spec(c, own ? own.up : {}); show(id, own ? own.color : c.color);
     page(`<div class="top"><h2>Garage</h2><span class="money">${cr(save.cr)}</span></div><div><h2>${c.name}</h2><p>${c.text}</p></div>${bars(s)}
-      ${own ? `${save.cur === id ? '<p>You drive this car.</p>' : '<button class="go" data-a="use">Drive this car</button>'}<div><h3>Upgrades</h3><div class="pick">${Object.entries(UPGRADES).map(([k, u]) => { const l = own.up[k] || 0, p = P.upgradePrice(c, l); return `<button data-a="up:${k}" ${l > 2 || p > save.cr ? 'disabled' : ''}>${u.name} ${l}/3<small>${l > 2 ? 'Finished' : u.text + ', ' + cr(p)}</small></button>`; }).join('')}</div></div><div><h3>Paint</h3><div class="row">${COLORS.map(k => `<button class="sw ${own.color === k ? 'on' : ''}" style="--c:${k}" data-a="paint:${k}" aria-label="Paint ${k}"></button>`).join('')}</div></div>`
-        : `<button class="go" data-a="buy" ${c.price > save.cr ? 'disabled' : ''}>Buy for ${cr(c.price)}</button>${c.price > save.cr ? `<p>You need ${cr(c.price - save.cr)} more. Win races and medals to earn it.</p>` : ''}`}<div><h3>All cars</h3>${carCards(LIST, id, 'see', k => save.owned[k.id] ? 'Yours' : cr(k.price))}</div><div class="row">${back}</div>`,
-      { home, see: x => { garage(x); setTimeout(() => { menu.scrollTop = 0; }); }, use: () => { save.cur = id; store(); garage(id); }, buy: () => { if (save.cr < c.price) return; save.cr -= c.price; save.owned[id] = { up: {}, color: c.color }; save.cur = id; store(); garage(id); }, paint: x => { own.color = x; delete pics[id]; store(); garage(id); }, up: k => { const l = own.up[k] || 0, p = P.upgradePrice(c, l); if (l > 2 || p > save.cr) return; save.cr -= p; own.up[k] = l + 1; store(); garage(id); } });
+      ${own ? `${save.cur === id ? '<p>You drive this car.</p>' : '<button class="go" data-a="use">Drive this car</button>'}<div><h3>Upgrades</h3><div class="pick">${Object.entries(UPGRADES).map(([k, u]) => { const l = own.up[k] || 0, p = P.upgradePrice(c, l); return `<button data-a="up:${k}" ${l > 2 || p > save.cr ? 'disabled' : ''}>${u.name} ${l}/3<small>${l > 2 ? 'Finished' : u.text + ', ' + cr(p)}</small></button>`; }).join('')}</div></div><div><h3>Paint</h3><div class="row">${c.shape === 'hatch' ? `<button class="sw ${own.color === Models.CUP ? 'on' : ''}" style="--c:${Models.CUP};background:linear-gradient(110deg,#121316 38%,${Models.CUP} 38% 52%,#121316 52% 64%,${Models.CUP} 64%)" data-a="paint:${Models.CUP}" aria-label="Race paint"></button>` : ''}${COLORS.map(k => `<button class="sw ${own.color === k ? 'on' : ''}" style="--c:${k}" data-a="paint:${k}" aria-label="Paint ${k}"></button>`).join('')}</div></div>`
+        : `<button class="go" data-a="buy" ${c.price > save.cr ? 'disabled' : ''}>Buy for ${cr(c.price)}</button>${c.price > save.cr ? `<p>You need ${cr(c.price - save.cr)} more. Win races and medals to earn it.</p>` : ''}<button data-a="test">Test drive for free</button>`}<div><h3>All cars</h3>${carCards(LIST, id, 'see', k => save.owned[k.id] ? 'Yours' : cr(k.price))}</div><div class="row">${back}</div>`,
+      { home, test: () => testMenu(id), see: x => { garage(x); setTimeout(() => { menu.scrollTop = 0; }); }, use: () => { save.cur = id; store(); garage(id); }, buy: () => { if (save.cr < c.price) return; save.cr -= c.price; save.owned[id] = { up: {}, color: c.color }; save.cur = id; store(); garage(id); }, paint: x => { own.color = x; delete pics[id]; store(); garage(id); }, up: k => { const l = own.up[k] || 0, p = P.upgradePrice(c, l); if (l > 2 || p > save.cr) return; save.cr -= p; own.up[k] = l + 1; store(); garage(id); } });
   }
   window.KK = { get G() { return G; }, save, start, results };
   home(); requestAnimationFrame(frame);

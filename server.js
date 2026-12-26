@@ -4,7 +4,7 @@ const path = require('path');
 
 const PORT = process.env.PORT || 3010;
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8' };
-const FILES = ['index.html', 'three.min.js', 'physics.js', 'models.js', 'world.js', 'game.js'];
+const FILES = ['index.html', 'three.min.js', 'physics.js', 'looks.js', 'cockpit.js', 'models.js', 'crew.js', 'world.js', 'game.js'];
 
 http.createServer((req, res) => {
   const url = req.url.split('?')[0];

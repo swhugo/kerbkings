@@ -3,8 +3,9 @@
   const G = 9.81, DS = 4;
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
+  const stopping = sp => Math.min(1.75, 1.25 * sp.brake); // how hard the brakes bite, for you and the computer drivers
   const CARS = [
-    { id: 'pico', name: 'Pico 90', shape: 'hatch', color: '#e8b820', hp: 120, mass: 960, grip: 1.02, brake: .95, top: 190, price: 0, text: 'Small, light and easy to drive. Everybody starts here.' },
+    { id: 'pico', name: 'Pico 90', shape: 'hatch', color: '#cf1f27', hp: 120, mass: 960, grip: 1.02, brake: .95, top: 190, price: 0, text: 'Small, light and easy to drive. Everybody starts here.' },
     { id: 'lumen', name: 'Lumen Breeze', shape: 'roadster', color: '#2f8f83', hp: 185, mass: 1020, grip: 1.10, brake: 1, top: 215, price: 6000, text: 'Open roof and happy in tight corners.' },
     { id: 'brask', name: 'Brask Hammer', shape: 'muscle', color: '#c8451f', hp: 430, mass: 1680, grip: 1.08, brake: .92, top: 262, price: 13000, text: 'Huge engine, heavy body. Brake early!' },
     { id: 'tarn', name: 'Tarn Coupé', shape: 'coupe', color: '#3a62b5', hp: 380, mass: 1390, grip: 1.20, brake: 1.02, top: 270, price: 22000, text: 'Good at everything.' },
@@ -15,8 +16,12 @@
     { id: 'rosa', name: 'Rosa 57', shape: 'classic', color: '#b3203a', hp: 240, mass: 940, grip: 1.05, brake: .85, top: 236, price: 9000, text: 'An old racer. Quick, but the brakes are old too.' },
     { id: 'moss', name: 'Moss Ranger', shape: 'suv', color: '#4d6b3c', hp: 390, mass: 1900, grip: 1.12, brake: .95, top: 225, off: .85, price: 16000, text: 'Big wheels. Drives over grass and sand like it is road.' },
     { id: 'skarn', name: 'Skarn Rally', shape: 'rally', color: '#3a62b5', hp: 400, mass: 1260, grip: 1.24, brake: 1.05, top: 248, off: .75, price: 28000, text: 'Shoots out of corners and is good on grass.' },
-    { id: 'quarz', name: 'Quarz Zero', shape: 'hyper', color: '#e8742a', hp: 960, mass: 1380, grip: 1.42, brake: 1.12, top: 372, price: 85000, text: 'The highest top speed of all. Hold on tight.' },
-    { id: 'pfeil', name: 'Pfeil Mono', shape: 'formula', color: '#2f8f83', hp: 780, mass: 730, grip: 1.8, brake: 1.25, top: 335, price: 160000, text: 'One seat, open wheels, crazy grip. The best lap times.' }
+    { id: 'quarz', name: 'Quarz Zero', shape: 'hyper', color: '#e8742a', hp: 960, mass: 1380, grip: 1.42, brake: 1.12, top: 372, price: 85000, text: 'Extremely fast on long straights. Hold on tight.' },
+    { id: 'pfeil', name: 'Pfeil Mono', shape: 'formula', color: '#2f8f83', hp: 780, mass: 730, grip: 1.8, brake: 1.25, top: 335, price: 160000, text: 'One seat, open wheels, crazy grip. The best lap times.' },
+    { id: 'rosso', name: 'Rosso 40', shape: 'poster', color: '#d3161c', hp: 485, mass: 1100, grip: 1.3, brake: 1.06, top: 324, price: 46000, text: 'A legend from the eighties. Very light, with a huge square wing.' },
+    { id: 'toro', name: 'Toro V12', shape: 'bull', color: '#f08a12', hp: 770, mass: 1575, grip: 1.4, brake: 1.12, top: 350, price: 72000, text: 'Flat, sharp and loud. It looks fast when it is parked.' },
+    { id: 'kiwi', name: 'Kiwi One', shape: 'drop', color: '#e9c412', hp: 905, mass: 1400, grip: 1.47, brake: 1.18, top: 350, price: 98000, text: 'Shaped by the wind like a drop of water. Loves corners.' },
+    { id: 'baron', name: 'Baron 16', shape: 'royal', color: '#1f6fd0', hp: 1480, mass: 1950, grip: 1.42, brake: 1.16, top: 420, price: 140000, text: 'Sixteen cylinders and the highest top speed of all.' }
   ];
   // every driver is a little better at one thing
   const DRIVERS = [
@@ -74,7 +79,7 @@
   function figures(sp) {
     const mu = sp.grip * G, pm = sp.hp * 640 / sp.mass; let v = 0, t = 0;
     while (v < 100 / 3.6 && t < 60) { v += (Math.min(mu * .7, pm / Math.max(v, 6)) - pm / sp.top ** 3 * v * v - .25) * .01; t += .01; }
-    return { sprint: t, stop: (100 / 3.6) ** 2 / (2 * mu * Math.min(1, .8 * sp.brake)) };
+    return { sprint: t, stop: (100 / 3.6) ** 2 / (2 * mu * stopping(sp)) };
   }
 
   const TRACKS = [
@@ -85,12 +90,23 @@
     { id: 'palma', name: 'Coral Bay', theme: 'coast', hw: 6.5, hill: 8, text: 'Hairpins by the sea',
       pts: [[0,0],[180,5],[320,-20],[380,-100],[310,-170],[200,-155],[100,-130],[30,-185],[70,-260],[180,-275],[310,-300],[350,-390],[260,-460],[100,-440],[-60,-410],[-150,-320],[-140,-210],[-210,-140],[-310,-100],[-320,-20],[-190,0]] },
     { id: 'harbour', name: 'Midnight Harbour', theme: 'city', hw: 6.5, hill: 0, text: 'Night race between the towers',
-      pts: [[0,0],[160,0],[290,5],[340,55],[340,160],[290,210],[195,220],[150,265],[145,350],[90,400],[-60,400],[-115,350],[-125,270],[-175,225],[-280,215],[-330,160],[-330,55],[-280,5],[-140,0]] }
+      pts: [[0,0],[160,0],[290,5],[340,55],[340,160],[290,210],[195,220],[150,265],[145,350],[90,400],[-60,400],[-115,350],[-125,270],[-175,225],[-280,215],[-330,160],[-330,55],[-280,5],[-140,0]] },
+    // bridge and tunnel: from the point of the road nearest to the first place to the one nearest to the second
+    { id: 'falcon', name: 'Falcon Pass', theme: 'alps', hw: 6.5, hill: 12, text: 'High bridge over the lake, then through the mountain', bridge: [[420,-150],[420,-335]], tunnel: [[235,-508],[30,-500]],
+      pts: [[0,0],[200,0],[340,-15],[415,-80],[420,-170],[420,-260],[420,-350],[385,-450],[280,-505],[180,-510],[80,-505],[-30,-495],[-150,-455],[-205,-365],[-150,-280],[-30,-255],[60,-215],[60,-140],[-20,-105],[-130,-125],[-240,-165],[-345,-130],[-355,-45],[-270,-5],[-150,0]] },
+    { id: 'pearl', name: 'Pearl Bridge', theme: 'coast', hw: 7.5, hill: 9, rise: 10, text: 'Fly over the sea on a very long bridge', bridge: [[260,300],[-210,300]], tunnel: [[-500,50],[-500,-95]],
+      pts: [[0,0],[200,0],[330,15],[415,75],[435,170],[385,260],[270,300],[130,300],[0,300],[-130,300],[-250,300],[-370,290],[-465,230],[-498,140],[-500,60],[-500,-20],[-500,-110],[-455,-205],[-355,-225],[-285,-160],[-240,-65],[-165,-10],[-70,0]] },
+    { id: 'canyon', name: 'Canyon Run', theme: 'desert', hw: 7.5, hill: 8, text: 'Over the deep canyon and into the rock', bridge: [[480,145],[480,325]], tunnel: [[-480,345],[-480,150]],
+      pts: [[0,0],[250,0],[390,15],[470,80],[480,170],[480,250],[480,340],[435,440],[330,485],[225,440],[185,340],[105,265],[5,290],[-35,390],[-120,470],[-250,490],[-380,485],[-465,425],[-480,330],[-480,240],[-480,140],[-440,45],[-330,5],[-180,0]] }
   ];
 
   const cache = {};
-  function buildTrack(def) {
-    if (cache[def.id]) return cache[def.id];
+  // the pit road, on the right after the start line. It leaves the track at e, runs behind a wall from a to b, and joins the track again at x
+  // sideways, in metres from the edge of the track: the wall, the boxes, and pitLane(s), the middle of the road
+  const PIT = { c: -70, e: 42, a: 92, b: 200, x: 258, first: 112, wall: 3.2, box: 11, v: 16.7 }, smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+  const pitLane = s => -2 + 8.6 * smooth((s - PIT.e) / 58) * (1 - smooth((s - 208) / 50));
+  function buildTrack(def, pit = true) { // without pit stops there is no pit road at all
+    const key = def.id + (pit ? '' : '-nopit'); if (cache[key]) return cache[key];
     const P = def.pts, m = P.length, fine = [];
     for (let i = 0; i < m; i++) {
       const a = P[(i + m - 1) % m], b = P[i], c = P[(i + 1) % m], d = P[(i + 2) % m];
@@ -120,12 +136,15 @@
       p.tx = (b.x - a.x) / d; p.tz = (b.z - a.z) / d; p.nx = -p.tz; p.nz = p.tx; // n points to the right
       p.y = def.hill * (.6 * (1 - Math.cos(u * 2)) + .35 * Math.sin(u * 3) * (1 - Math.cos(u)) * .5);
     });
+    const nearest = ([x, z]) => { let b = 0, d = 1e9; S.forEach((p, i) => { const q = (p.x - x) ** 2 + (p.z - z) ** 2; if (q < d) { d = q; b = i; } }); return b; };
+    for (const [k, r] of [['br', def.bridge], ['tn', def.tunnel]]) if (r) { const a = nearest(r[0]), b = nearest(r[1]); for (let i = a; i <= b; i++) S[i][k] = true; def[k] = [a, b]; }
+    if (def.rise) for (let [a, b] = def.br, i = a; i <= b; i++) S[i].y += def.rise * Math.sin((i - a) / (b - a) * Math.PI) ** 2; // the bridge goes up in the middle
     S.forEach((p, i) => { const a = at(i - 2), b = at(i + 2); p.k = Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz) / (4 * ds); p.slope = (at(i + 1).y - at(i - 1).y) / (2 * ds); });
     // distance from the middle of the road to the barrier, on each side
     const wall = side => {
       let w = S.map((p, i) => {
         let v = def.hw + (def.theme === 'city' ? 4 : 10);
-        if (side > 0 && i * ds > 52 && i * ds < 192) v = def.hw + 10; // room for the pit
+        if (p.br || p.tn) v = def.hw + 1.7;
         const inner = p.k * side; if (inner > 0) v = Math.min(v, Math.max(def.hw + 2, .75 / inner));
         for (let j = 0; j < n; j += 2) { let g = Math.abs(i - j); g = Math.min(g, n - g); if (g * ds < 90) continue; const q = S[j], d = Math.hypot(q.x - p.x, q.z - p.z); if (d / 2 - 1 < v) v = d / 2 - 1; }
         return v;
@@ -134,7 +153,7 @@
       return w.map((_, i) => { let v = 0; for (let j = -4; j <= 4; j++) v += w[(i + j + n) % n] / 9; return v; });
     };
     const wr = wall(1), wl = wall(-1);
-    S.forEach((p, i) => { p.wr = wr[i]; p.wl = wl[i]; });
+    S.forEach((p, i) => { const s = p.s = i * ds, r = !pit ? 0 : smooth((s - 40) / 45) * (1 - smooth((s - 205) / 45)); p.wr = wr[i] + (def.hw + 16.5 - wr[i]) * r; p.wl = wl[i]; }); // room for the pit road
     // racing line: pull a rubber band tight inside the road
     const lim = def.hw - 1.7, o = new Float64Array(n);
     for (let k = 0; k < 6000; k++) for (let i = 0; i < n; i++) {
@@ -147,14 +166,14 @@
       const a = at(i - 3), b = at(i + 3), x1 = p.lx - a.lx, z1 = p.lz - a.lz, x2 = b.lx - p.lx, z2 = b.lz - p.lz;
       p.lk = Math.abs(Math.atan2(x1 * z2 - z1 * x2, x1 * x2 + z1 * z2)) / ((Math.hypot(x1, z1) + Math.hypot(x2, z2)) / 2);
     });
-    return cache[def.id] = { def, S, n, L, ds, hw: def.hw, at };
+    return cache[key] = { def, key, pit, br: def.br, tn: def.tn, S, n, L, ds, hw: def.hw, at };
   }
 
   // how fast a car can be at every point of the line, and the lap time that gives
   function speedPlan(T, sp, skill = 1) {
     const n = T.n, v = new Float64Array(n), mu = sp.grip * G;
     for (let i = 0; i < n; i++) v[i] = Math.min(sp.top, Math.sqrt(mu * .86 / Math.max(T.S[i].lk, 1e-4)) * skill);
-    const br = mu * Math.min(1, .8 * sp.brake) * .72 * skill;
+    const br = mu * stopping(sp) * .72 * skill;
     for (let k = 2 * n - 1; k >= 0; k--) { const i = k % n, j = (i + 1) % n; v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * br * T.ds)); }
     return v;
   }
@@ -191,33 +210,36 @@
     c.s = best * T.ds + f; c.prog = c.lap * T.L + c.s;
   }
 
+  const paved = (T, c) => { const s = c.s, l = c.lat - T.hw; return T.pit && l > 0 && s > PIT.e && s < PIT.x && l > pitLane(s) - 3.4 && (l < pitLane(s) + 3.6 || s > 100 && s < 205); };
   const maxYaw = (sp, v, mu) => Math.min(Math.abs(v) * .235, mu / Math.max(Math.abs(v), 4));
 
   function stepCar(T, c, dt) {
-    const I = c.inp, sp = c.spec, off = Math.abs(c.lat) > T.hw + 1.2 && !(c.lat > 0 && c.s > 50 && c.s < 192), mu = sp.grip * G * c.tg * (off ? sp.off : 1);
+    const I = c.inp, sp = c.spec, off = Math.abs(c.lat) > T.hw + 1.2 && !paved(T, c), mu = sp.grip * G * c.tg * (off ? sp.off : 1);
     let cs = Math.cos(c.h), sn = Math.sin(c.h), vf = c.vx * cs + c.vz * sn, vl = -c.vx * sn + c.vz * cs;
     const rate = (Math.abs(I.steer) < Math.abs(c.steer) || I.steer * c.steer < 0 ? 7 : 3.6) * dt;
     c.steer += clamp(I.steer - c.steer, -rate, rate);
-    // drifting: handbrake and steering start it, gas keeps it going, steering the other way ends it
+    // drifting: handbrake and steering start it, gas keeps it going. The handbrake again, or steering the other way, ends it
+    if (!I.hand) c.block = false; else if (!c.held && c.drift && c.driftT > .25) { c.drift = 0; c.block = true; c.calm = .8; }
+    c.held = !!I.hand; c.calm = Math.max(0, (c.calm || 0) - dt); const hand = I.hand && !c.block;
     const beta = Math.atan2(vl, Math.abs(vf) + .01), sp0 = Math.hypot(c.vx, c.vz);
-    if (!c.drift && I.hand && Math.abs(c.steer) > .35 && vf > 11 && !c.ai) { c.drift = Math.sign(c.steer); c.driftT = 0; c.lift = 0; }
+    if (!c.drift && hand && Math.abs(c.steer) > .35 && vf > 11 && !c.ai) { c.drift = Math.sign(c.steer); c.driftT = 0; c.lift = 0; }
     if (c.drift) {
-      c.driftT += dt; c.lift = I.gas || I.hand ? 0 : c.lift + dt;
+      c.driftT += dt; c.lift = I.gas || hand ? 0 : c.lift + dt;
       const back = c.steer * c.drift < -.3;
       if (c.ai || vf < 7 || c.lift > .3 || c.hit > 2.5 || back && Math.abs(beta) < .12) c.drift = 0;
     }
     const D = c.drift, push = D * c.steer, grab = D ? .84 + .14 * push : 1;
     // turning
     const slide = Math.atan2(vl, Math.abs(vf) + 1);
-    let r = c.steer * maxYaw(sp, vf, mu * .97) * (vf < 0 ? -1 : 1) * (I.hand ? 1.75 : 1);
-    if (Math.abs(vf) > 3) r += slide * 2.2;
+    let r = c.steer * maxYaw(sp, vf, mu * .97) * (vf < 0 ? -1 : 1) * (hand ? 1.75 : 1);
+    if (Math.abs(vf) > 3) r += slide * (c.calm ? 4.5 : 2.2);
     if (D) { const goal = push < -.3 ? 0 : -D * (.42 + .3 * push); r = clamp(D * mu * grab * .92 / Math.max(vf, 8) + (beta - goal) * 3.4, -2.6, 2.6); }
     c.yaw = r; c.h += r * dt;
     // engine, brakes, air
     const pm = sp.hp * 640 / sp.mass * (c.fuel > 0 ? 1 : .15); let a = 0, braking = false;
     if (I.gas) a += Math.min(mu * .7, pm / Math.max(Math.abs(vf), 6)) * I.gas;
-    if (I.brake) { if (vf > .6) { a -= mu * Math.min(1, .8 * sp.brake) * I.brake; braking = true; } else if (vf > -9) a -= 4 * I.brake; }
-    if (I.hand && Math.abs(vf) > .5) a -= Math.sign(vf) * mu * (D ? .12 : .35);
+    if (I.brake) { if (vf > .6) { a -= mu * stopping(sp) * I.brake; braking = true; } else if (vf > -9) a -= 4 * I.brake; }
+    if (hand && Math.abs(vf) > .5) a -= Math.sign(vf) * mu * (D ? .12 : .35);
     a -= sp.hp * 640 / sp.mass / sp.top ** 3 * vf * Math.abs(vf) * (c.draft ? sp.draft : 1) + Math.sign(vf) * Math.min(.25, Math.abs(vf));
     if (!I.gas && !I.brake) a -= vf * .05;
     if (off) a -= vf * .11 * (.55 / sp.off) ** 2 + Math.sign(vf) * Math.min(1, Math.abs(vf));
@@ -225,14 +247,14 @@
     cs = Math.cos(c.h); sn = Math.sin(c.h);
     vf = c.vx * cs + c.vz * sn; vl = -c.vx * sn + c.vz * cs;
     const was = vf; vf += a * dt; if (braking && was > 0 && vf < 0) vf = 0;
-    const cap = mu * (D ? grab : I.hand ? .5 : braking ? 1 - .22 * I.brake : 1) * dt;
+    const cap = mu * (D ? grab : c.calm ? 1.5 : hand ? .5 : braking ? 1 - .22 * I.brake : 1) * dt;
     vl -= clamp(vl, -cap, cap); c.slip = Math.abs(vl);
     c.vx = vf * cs - vl * sn; c.vz = vf * sn + vl * cs;
     if (D && I.gas) { // the spinning wheels keep most of the speed that sliding would cost
       const now = Math.hypot(c.vx, c.vz), lost = sp0 - now; if (lost > 0 && now > 1) { const k = (now + lost * .75) / now; c.vx *= k; c.vz *= k; }
     }
     c.x += c.vx * dt; c.z += c.vz * dt; c.acc = a; c.beta = beta; scoreDrift(c, dt); c.speed = vf; c.off = off; c.braking = braking;
-    locate(T, c); walls(c);
+    locate(T, c); walls(c, T);
     const g = Math.abs(vf) / sp.top * 6.2;
     if (sp.ev) { c.gear = vf < -.5 ? 0 : 1; c.rpm = clamp(g / 6.2, .05, 1); }
     else { if (vf < -.5) c.gear = 0; else { if (c.gear < 1) c.gear = 1; if (g > c.gear + .02 && c.gear < 6) c.gear++; else if (g < c.gear - 1.25 && c.gear > 1) c.gear--; }
@@ -249,9 +271,10 @@
     if (v < 1.2) return; c.imp = c.imp || []; if (c.imp.length > 5) return; const cs = Math.cos(c.h), sn = Math.sin(c.h), x = nx * cs + nz * sn, z = -nx * sn + nz * cs;
     c.imp.push({ dx: x, dz: z, x: 2.1 * clamp(x * 2.2, -1, 1), z: .92 * clamp(z * 2.2, -1, 1), v });
   }
-  function walls(c) {
+  function walls(c, T) {
     c.hit *= .9;
-    const over = c.lat > c.wr - 1 ? c.lat - c.wr + 1 : c.lat < -c.wl + 1 ? c.lat + c.wl - 1 : 0;
+    let over = c.lat > c.wr - 1 ? c.lat - c.wr + 1 : c.lat < -c.wl + 1 ? c.lat + c.wl - 1 : 0;
+    if (T.pit && c.s > PIT.a && c.s < PIT.b) { const d = c.lat - T.hw - PIT.wall; if (Math.abs(d) < 1.2) over = d - (d > 0 ? 1.2 : -1.2); } // the wall between the track and the pit road
     if (!over) return;
     c.x -= c.nx * over; c.z -= c.nz * over; c.lat -= over;
     const vn = c.vx * c.nx + c.vz * c.nz;
@@ -276,9 +299,11 @@
   }
 
   // ---------- rain, tyres, fuel and pit stops ----------
-  const PIT = { a: 70, b: 170, v: 16.7 }; // the pit is on the right, just after the start line
   const tyreGrip = (c, wet) => (c.kind === 'rain' ? .9 - .06 * wet : 1 - .3 * wet) * (1 - .22 * (1 - c.tyre) ** 1.5);
-  const inPit = (T, c) => c.s > PIT.a - 4 && c.s < PIT.b + 6 && c.lat > T.hw + 1.4;
+  const pitS = (T, c) => c.s > T.L / 2 ? c.s - T.L : c.s, inPit = (R, T, c) => { // players only have to touch the white line on the right to get in
+    const l = c.lat - T.hw, s = pitS(T, c); if (s < PIT.c || s > PIT.x || s < 0 && (c.ai || c.lap < 0 || R.laps && c.lap >= R.laps - 1)) return false;
+    return s < PIT.a ? !c.free && !c.done && l > (c.ai ? 2 : c.pitting ? -2.2 : -.5) : l > (s < PIT.b ? PIT.wall : 1.4);
+  };
   const bestTyre = R => R.rain > .4 || R.wet > .5 ? 'rain' : 'dry';
   function weather(R, dt) {
     const w = R.weather; if (!w) return;
@@ -295,6 +320,17 @@
     c.menu = null; c.work = job; c.serv = job.time; if (job.time && R.onPit) R.onPit(c, 'start');
     if (!job.time) { c.serv = 0; c.served = true; if (R.onPit) R.onPit(c, 'done'); }
   }
+  // in the pit lane the car drives itself: to its own box, and after the stop back to the track. Steer left for a moment to stay out
+  const boxAt = c => PIT.first + (c.slot || 0) * 13;
+  function pitDrive(R, c, dt) {
+    const T = R.T, I = c.inp, v = Math.max(c.speed, 0), box = boxAt(c), s = pitS(T, c); if (c.slot === undefined || c.free) return;
+    c.away = !c.served && I.steer < -.6 && s < PIT.a ? (c.away || 0) + dt : 0; if (c.away > .7) { c.free = true; return; }
+    const look = 5 + v * .35, p = T.at(Math.round((c.s + look) / T.ds)), at = s + look, lat = T.hw + (!c.served && at > box - 11 ? PIT.box : c.served ? pitLane(at) : Math.max(-.8, pitLane(at + 8))), dx = p.x + p.nx * lat - c.x, dz = p.z + p.nz * lat - c.z;
+    const al = Math.atan2(dz, dx) - c.h, ang = Math.atan2(Math.sin(al), Math.cos(al)); I.steer = v < 2 ? clamp(ang * 2, -1, 1) : clamp(v * 2 * Math.sin(ang) / Math.hypot(dx, dz) / maxYaw(c.spec, v, c.spec.grip * c.tg * G * .97), -1, 1);
+    const goal = c.served ? PIT.v : Math.min(Math.sqrt(PIT.v ** 2 + 16 * Math.max(0, PIT.e - s)), Math.max(s > box ? 0 : 1.2, Math.sqrt(8 * Math.max(0, box - s)) - .5));
+    if (!c.served && s > 55 && s < PIT.a) { const q = T.hw + PIT.wall + 1.6 - c.lat; if (q > 0) { const m = Math.min(q, 5 * dt); c.x += c.nx * m; c.z += c.nz * m; } } // helps a late car past the end of the wall
+    I.gas = v < goal - .3 ? 1 : v < goal + .4 ? .35 : 0; I.brake = v > goal + 1 ? clamp((v - goal) / 3, .2, 1) : 0; I.hand = 0; if (goal === 0) I.gas = 0;
+  }
   function upkeep(R, c, dt) { // true while the car stands in the pit
     const T = R.T; c.tg = tyreGrip(c, R.wet || 0);
     if (R.wear && !c.done) {
@@ -302,6 +338,7 @@
       c.fuel = Math.max(Math.min(c.fuel, .1), c.fuel - d * (.62 + .5 * c.inp.gas));
       c.tyre = Math.max(0, c.tyre - d * (.85 + Math.min(1, c.slip * .2) + (c.kind === 'rain' ? .8 * (1 - (R.wet || 0)) : 0)));
     }
+    if (!R.pits && R.weather) c.kind = bestTyre(R); // no pit: everybody gets the right tyres by itself
     if (!R.pits || c.done) return false;
     if (c.menu) { // the player chooses: nav moves in the list, ok starts. Keys still held from braking do not count
       const m = c.menu, I = c.inp, d = I.nav || 0; if (m.held === null && I.nav !== undefined) m.held = d; c.vx = c.vz = c.speed = c.slip = c.acc = c.yaw = 0; c.rpm = .18;
@@ -315,10 +352,11 @@
       if (c.serv <= 0) { c.serv = 0; if (c.work.t) { c.tyre = 1; c.kind = c.work.t; } if (c.work.f) c.fuel = 1; if (c.work.r) c.hurt = 0; c.served = true; c.stops = (c.stops || 0) + 1; if (c.ai) c.ai.pit = false; if (R.onPit) R.onPit(c, 'done'); return false; }
       return true;
     }
-    c.pitting = inPit(T, c);
-    if (!c.pitting) { if (c.s > PIT.b + 6 || c.s < PIT.a - 4) c.served = false; return false; }
+    c.pitting = inPit(R, T, c); const ps = pitS(T, c);
+    if (!c.pitting) { if (ps > PIT.x || ps < PIT.c) { c.served = c.free = false; c.away = 0; } return false; }
+    if (!c.ai) pitDrive(R, c, dt);
     const v = Math.hypot(c.vx, c.vz); let k = 1;
-    if (v > PIT.v) k = Math.max(PIT.v, v - 22 * dt) / v; else if (!c.inp.gas && !c.served && v > .1) k = Math.max(0, v - 5 * dt) / v;
+    const cap = Math.sqrt(PIT.v ** 2 + 22 * Math.max(0, PIT.e - ps)); if (v > cap) k = Math.max(cap, v - 26 * dt) / v; else if (!c.inp.gas && !c.served && v > .1) k = Math.max(0, v - 5 * dt) / v;
     c.vx *= k; c.vz *= k;
     const want = bestTyre(R);
     if (!c.served && v < 1.5 && (!c.ai || c.hurt > .8 || c.tyre < .97 || c.fuel < .97 || want !== c.kind)) {
@@ -354,14 +392,14 @@
     if (!want) ai.side = 0;
     ai.shift += clamp(want - ai.shift, -3 * dt, 3 * dt);
     const look = 7 + v * .38, p = T.at(Math.round((c.s + look) / T.ds)), lim = T.hw - 1.2, at = (c.s + look) % T.L;
-    const box = PIT.a + 12 + (ai.slot || 0) * 13, lane = ai.pit && at > 42 && at < PIT.b || c.pitting && c.served && at < PIT.b + 8;
-    if (ai.pit && c.s > PIT.b + 10 && c.s < T.L / 2) ai.pit = false;
-    const lat = lane ? T.hw + (at > box - 9 && !c.served ? 5 : 3.6) : clamp(p.line + ai.shift + ai.wob, -lim, lim), dx = p.x + p.nx * lat - c.x, dz = p.z + p.nz * lat - c.z;
+    const box = PIT.first + (ai.slot || 0) * 13, lane = ai.pit && at > 5 && at < PIT.b || c.pitting && c.served;
+    if (ai.pit && c.s > PIT.x && c.s < T.L / 2) ai.pit = false;
+    const lat = lane ? T.hw + (at > box - 11 && !c.served ? PIT.box : pitLane(at)) : clamp(p.line + ai.shift + ai.wob, -lim, lim), dx = p.x + p.nx * lat - c.x, dz = p.z + p.nz * lat - c.z;
     const al = Math.atan2(dz, dx) - c.h, ang = Math.atan2(Math.sin(al), Math.cos(al)), yaw = v * 2 * Math.sin(ang) / Math.hypot(dx, dz);
     I.steer = v < 2 ? clamp(ang * 2, -1, 1) : clamp(yaw / maxYaw(c.spec, v, c.spec.grip * c.tg * G * .97), -1, 1);
     let goal = Math.min(slow, ai.plan[(c.idx + Math.round(v * .06 / T.ds) + 1) % T.n] * (ai.pace || 1) * Math.sqrt(c.tg));
     if (ai.pit) { // slow down for the pit and stop at the own box
-      const far = c.s > T.L / 2 ? T.L - c.s : -c.s, br = 5.5 * c.tg; goal = Math.min(goal, Math.sqrt(PIT.v ** 2 + 2 * br * Math.max(0, far + 48)));
+      const far = c.s > T.L / 2 ? T.L - c.s : -c.s, br = 5.5 * c.tg; goal = Math.min(goal, Math.sqrt(PIT.v ** 2 + 2 * br * Math.max(0, far + 42)));
       if (c.s < T.L / 2 && !c.served) goal = Math.min(goal, Math.max(c.s > box ? 0 : 1.2, Math.sqrt(2 * 4 * Math.max(0, box - c.s)) - .5));
     } else if (c.pitting) goal = Math.min(goal, PIT.v);
     I.gas = v < goal - .3 ? 1 : v < goal + .4 ? .35 : 0; I.brake = v > goal + 1 ? clamp((v - goal) / 3, .2, 1) : 0; I.hand = 0;
@@ -391,6 +429,6 @@
   }
   const order = R => [...R.cars].sort((a, b) => a.done && b.done ? a.done - b.done : a.done ? -1 : b.done ? 1 : b.prog - a.prog);
 
-  const api = { PIT, bestTyre, CARS, DRIVERS, figures, TRACKS, CAREER, UPGRADES, upgradePrice, spec, buildTrack, lapEstimate, speedPlan, newCar, place, locate, stepCar, stepRace, makeAI, rescue, order, clamp };
+  const api = { PIT, pitLane, paved, boxAt, bestTyre, CARS, DRIVERS, figures, TRACKS, CAREER, UPGRADES, upgradePrice, spec, buildTrack, lapEstimate, speedPlan, newCar, place, locate, stepCar, stepRace, makeAI, rescue, order, clamp };
   if (typeof module !== 'undefined') module.exports = api; else root.P = api;
 })(this);
