@@ -186,17 +186,10 @@ const Cockpit = (() => {
     if (!C.mono) for (const s of [1, -1]) if (['wedge', 'bull', 'drop', 'royal', 'hyper', 'gt'].includes(shape)) { const q = part(new THREE.BoxGeometry(.03, .11, .004), shape === 'hyper' || shape === 'royal' ? metal : carbon(), s * .115, .03, -.035, tilt); q.rotation.z = -s * .2; } else { const q = part(new THREE.CapsuleGeometry(.007, .13, 4, 8).rotateZ(PI / 2), black, s * .1, .01, -.055, tilt); q.rotation.z = s * .16; }
     merge(wheel);
     // gloves with fingers around the rim, and the arms
-    const glove = mat(d.trim, .8), palm = mat(d.suit, .85), arms = [1, -1].map(s => {
-      const h = new THREE.Group(); h.position.set(s * grip, .015, 0); wheel.add(h);
-      const b = part(new THREE.SphereGeometry(.03, 18, 14), glove, s * .021, -.004, .012, h); b.scale.set(.78, 1.5, .78); b.rotation.z = s * .12;
-      for (let i = 0; i < 4; i++) { const y = .031 - i * .0205, k = i === 3 ? .9 : 1, f = part(new THREE.TorusGeometry(.0255, .0113 * k, 10, 16, 3.7), glove, 0, y, 0, h); f.rotation.x = -PI / 2; f.scale.x = s; part(new THREE.SphereGeometry(.0113 * k, 10, 8), glove, s * Math.cos(3.7) * .0255, y, -Math.sin(3.7) * .0255, h); part(new THREE.SphereGeometry(.0125 * k, 10, 8), glove, s * .029, y, .004, h); }
-      const t = part(new THREE.CapsuleGeometry(.0112, .036, 5, 10), glove, s * .002, .03, .026, h); t.rotation.set(-.2, 0, s * .55); merge(h);
-      return { h, s, arm: part(new THREE.CylinderGeometry(.034, .056, 1, 14).rotateX(PI / 2), palm, 0, 0, 0, g), cuff: part(new THREE.CylinderGeometry(.037, .035, .05, 14).rotateX(PI / 2), glove, 0, 0, 0, g) };
-    });
-    const A = new THREE.Vector3(), B = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, -1); let last = '', sway = 0, was = 0;
+    const arms = Human.arms(d, g, tilt, grip, !!plate); let last = '', sway = 0, was = 0;
     return { cv, tex, mirror, turn(steer) {
-      wheel.rotation.z = -steer * (C.mono ? 1.1 : 1.5); tilt.updateMatrix(); wheel.updateMatrix(); if (dice) { sway += (steer * .5 - sway) * .08; dice.rotation.z = sway; }
-      for (const { h, s, arm, cuff } of arms) { A.set(h.position.x + s * .022, h.position.y - .03, .02).applyMatrix4(wheel.matrix).applyMatrix4(tilt.matrix); B.set(s * .3, -.58, .02); arm.position.copy(A).add(B).multiplyScalar(.5); arm.scale.z = A.distanceTo(B); const dir = A.clone().sub(B).normalize(); arm.quaternion.setFromUnitVectors(Z, dir); cuff.quaternion.copy(arm.quaternion); cuff.position.copy(A).addScaledVector(dir, -.028); }
+      wheel.rotation.z = -steer * (plate ? 1.1 : 1.4); tilt.updateMatrix(); wheel.updateMatrix(); if (dice) { sway += (steer * .5 - sway) * .08; dice.rotation.z = sway; }
+      arms(wheel.rotation.z);
     }, draw(D) { // D: kmh, rpm 0 to 1, gear, fuel 0 to 1
       const k = D.kmh + '|' + D.rpm.toFixed(2) + D.gear + D.fuel.toFixed(2); if (k === last) return; last = k; q.clearRect(0, 0, cv.width, cv.height); q.drawImage(bc, 0, 0);
       if (C.plate) racing(q, 174, 44, 420, 228, D); else if (C.draw) C.draw(q, D); else for (const f of C.gauges) needle(q, f, D); tex.needsUpdate = true;

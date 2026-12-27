@@ -4,7 +4,7 @@ const Crew = (() => {
   // a figure made of rounded limbs in one single mesh. S, the suit, takes the team colour
   function figure(parts) {
     const P = [], N = [], C = [];
-    for (const [geo, col] of parts) { const g = geo.index ? geo.toNonIndexed() : geo, c = new THREE.Color(col === S || col === T ? team : col); if (col === T) c.lerp(new THREE.Color('#1b1e24'), .95); P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); for (let i = 0; i < g.attributes.position.count; i++) C.push(c.r, c.g, c.b); }
+    for (const [geo, col] of parts) { const g = geo.index ? geo.toNonIndexed() : geo, own = g.attributes.color, c = new THREE.Color(col || '#fff'); P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); for (let i = 0; i < g.attributes.position.count; i++) if (own) C.push(own.getX(i), own.getY(i), own.getZ(i)); else C.push(c.r, c.g, c.b); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); return g;
   }
   const limb = (a, b, r, col, seg = 7) => { const A = V(...a), B = V(...b), g = new THREE.CapsuleGeometry(r, A.distanceTo(B), 3, seg); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), B.clone().sub(A).normalize())); const m = A.add(B).multiplyScalar(.5); return [g.translate(m.x, m.y, m.z), col]; };
@@ -12,11 +12,8 @@ const Crew = (() => {
   const S = 'suit', T = 'legs', W = '#f4f1e8', D = '#15171a', Y = '#ffc82e'; let team = '#d8322a';
   // hip, chest and head positions, then legs [hip z, knee, foot] and arms [elbow, hand]
   function pose(hip, chest, legs, arms, extra = []) {
-    const [cx, cy] = chest, [hx, hy] = hip, l = [];
-    l.push(limb([hx, hy + .06, 0], [cx, cy, 0], .165, S, 10), limb([cx, cy + .02, .13], [cx, cy + .02, -.13], .1, S), limb([hx, hy + .02, .07], [hx, hy + .02, -.07], .125, D));
-    const X = cx + (cx - hx) * .25 + .03, H = cy + .33; l.push(ball(X, H, 0, .145, W, 1.1), limb([cx - .17, cy - .05, .1], [cx - .17, cy - .05, -.1], .03, W), ball(X + .045, H - .005, 0, .125, D, 1.05), limb([cx, cy + .1, 0], [X, H - .1, 0], .06, D));
-    legs.forEach(([k, f], i) => { const z = i ? -.1 : .1; l.push(limb([hx, hy, z], [k[0], k[1], z], .085, T), limb([k[0], k[1], z], [f[0], f[1] + .08, z], .068, T), block(f[0] + .06, f[1] + .05, z, .27, .1, .11, D)); });
-    arms.forEach(([e, h], i) => { const s = i ? -1 : 1; l.push(limb([cx, cy + .04, s * .22], [e[0], e[1], s * e[2]], .058, S), limb([e[0], e[1], s * e[2]], [h[0], h[1], s * h[2]], .05, S), ball(h[0], h[1], s * h[2], .06, D)); }); return figure([...l, ...extra]);
+    const c = Human.lin(team), geo = Human.clay(Human.body({ hip, chest, legs, arms, head: 'helmet', glove: 'dark', sole: 'dark' }), .027, { shirt: c, pants: Human.lin('#1b1e24').map((v, i) => v * .9 + c[i] * .1), dark: Human.lin(D), shell: Human.lin(W), skin: c }, .02, null, null, 'crew' + JSON.stringify([hip, chest, legs, arms]));
+    return figure([[geo, null], ...extra]);
   }
   const poses = () => ({
     stand: pose([0, .86], [.02, 1.28], [[[.02, .47], [0, 0]], [[.02, .47], [0, 0]]], [[[.08, 1.06, .29], [.34, 1.02, .2]], [[.08, 1.06, .29], [.34, 1.02, .2]]]),

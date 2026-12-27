@@ -4,24 +4,24 @@ const Looks = (() => {
   // lamps and tails: [height, distance from the middle, width, height, round?]; pipes: [height, sides]
   const EXTRA = {
     hatch: { rim: 'five', yTop: 1.1 },
-    roadster: { rim: 'seven', bump: 'art', lamps: [[.6, .5, .2, .11, 1]], tails: [[.66, .52, .22, .1, 1]], pipes: [.27, [.42]], door: [.5, -.42] },
-    muscle: { rim: 'five', rimCol: 'chrome', bump: 'chrome', lamps: [[.68, .7, .17, .17, 1], [.68, .51, .17, .17, 1]], tails: [[.76, .5, .62, .12]], pipes: [.3, [.5, -.5]], door: [.6, -.5], scoop: false, stripes: false,
+    roadster: { rim: 'seven', bump: 'art', lamps: [[.575, .52, .25, .13, 0, .15]], tails: [[.66, .54, .26, .1, 0]], air: [[.40, 0, .7, .1]], pipes: [.27, [.42]], door: [.5, -.42] },
+    muscle: { rim: 'five', rimCol: 'chrome', bump: 'chrome', lamps: [[.68, .7, .17, .17, 1], [.68, .51, .17, .17, 1]], lampKind: 'bowl', tails: [[.76, .5, .62, .12]], air: [[.68, 0, .74, .19]], pipes: [.3, [.5, -.5]], door: [.6, -.5], scoop: false, stripes: false,
       b: [[-2.36,.8,.42,.8],[-2.26,.92,.28,1],[-1.3,.97,.22,1.05],[0,.94,.2,.98],[1.2,.95,.22,.98],[2.15,.92,.26,.92],[2.32,.86,.34,.86],[2.36,.82,.38,.82]], c: [[-1.75,.62,1],[-1.15,.7,1.3],[-.6,.73,1.4],[-.02,.72,1.37],[.62,.68,.98]], roof: [-1.2, .04] },
-    coupe: { rim: 'mesh', bump: 'art', lamps: [[.53, .6, .27, .1]], tails: [[.78, .6, .34, .13]], pipes: [.27, [.52]], door: [.62, -.42] },
-    wedge: { rim: 'turbine', bump: 'art', door: [.65, -.45], bar: true },
-    gt: { rim: 'race', rimCol: 'dark', caliper: '#e8c21c', bump: 'art', lamps: [[.52, .7, .24, .16, 1]], tails: [[.76, .66, .36, .07]], pipes: [.3, [.12, -.12]], door: [.5, -.5], stripes: false },
-    proto: { rim: 'race', rimCol: 'dark', bump: 'art', lamps: [[.42, .74, .2, .13]], tails: [[.6, .82, .1, .22]] },
-    van: { rim: 'steel', bump: 'black', cladding: true, lamps: [[.86, .56, .24, .22]], tails: [[.86, .76, .1, .36]], door: [1.12, .1],
+    coupe: { rim: 'mesh', bump: 'art', lamps: [[.555, .58, .32, .1, 0, .22]], tails: [[.78, .6, .36, .12]], air: [[.36, 0, .8, .12]], pipes: [.27, [.52]], door: [.62, -.42] },
+    wedge: { rim: 'turbine', bump: 'art', door: [.65, -.45], bar: true, air: [[.27, 0, 1.3, .08]] },
+    gt: { rim: 'race', rimCol: 'dark', caliper: '#e8c21c', bump: 'art', lamps: [[.50, .69, .3, .15, 0, .3]], tails: [[.76, .66, .4, .075]], air: [[.235, 0, 1.15, .15]], pipes: [.3, [.12, -.12]], door: [.5, -.5], stripes: false },
+    proto: { rim: 'race', rimCol: 'dark', bump: 'art', lamps: [[.40, .72, .3, .11, 0, .35]], tails: [[.6, .82, .09, .24]] },
+    van: { rim: 'steel', bump: 'black', cladding: true, lamps: [[.86, .58, .27, .2]], lampKind: 'bowl', tails: [[.86, .77, .1, .38]], air: [[.7, 0, .7, .2]], door: [1.12, .1],
       b: [[-2.2,.84,.34,1.04],[-2.12,.9,.24,1.12],[0,.92,.22,1.12],[1.3,.91,.22,1.1],[1.9,.87,.26,1],[2.12,.76,.32,.86],[2.17,.7,.36,.8]], c: [[-2.17,.83,1.1],[-2.12,.85,1.6],[-2.04,.86,2.02],[-1.7,.87,2.14],[-.8,.87,2.18],[.35,.85,2.12],[.85,.8,1.86],[1.72,.74,1.06]], roof: [-1.75, .5], panel: [-2.17, .0], eye: [.35, 1.66, -.4] },
     classic: { rim: 'wire', rimCol: 'chrome', bump: 'none', lamps: [], tails: [[.6, .12, .08, .08, 1]], side: true },
-    suv: { rim: 'steel', bump: 'black', cladding: true, lamps: [[.82, .62, .22, .2]], tails: [[.92, .76, .12, .26]], door: [.62, -.35], spare: true, bar4: true },
-    rally: { rim: 'race', rimCol: 'gold', bump: 'art', lamps: [[.64, .6, .3, .16]], tails: [[.8, .62, .28, .15]], pipes: [.3, [.55]], door: [.6, -.42], stripes: false, scoop2: true, pod: true, flaps: true },
-    hyper: { rim: 'race', rimCol: 'dark', caliper: '#ff6a1c', bump: 'art', lamps: [[.47, .64, .34, .06]], tails: [[.7, .6, .4, .05]], pipes: [.5, [.0]], roofCol: 'black', bar: false, wing2: true },
+    suv: { rim: 'steel', bump: 'black', cladding: true, lamps: [[.82, .62, .2, .2, 1]], lampKind: 'bowl', tails: [[.92, .77, .11, .26]], air: [[.82, 0, .86, .18]], door: [.62, -.35], spare: true, bar4: true },
+    rally: { rim: 'race', rimCol: 'gold', bump: 'art', lamps: [[.63, .6, .32, .15, 0, .12]], tails: [[.8, .62, .3, .14]], air: [[.62, 0, .52, .1], [.38, 0, 1.1, .13]], pipes: [.3, [.55]], door: [.6, -.42], stripes: false, scoop2: true, pod: true, flaps: true },
+    hyper: { rim: 'race', rimCol: 'dark', caliper: '#ff6a1c', bump: 'art', lamps: [[.465, .62, .36, .07, 0, .25]], tails: [[.7, .6, .44, .045]], air: [[.262, .5, .52, .11, .12]], pipes: [.5, [.0]], roofCol: 'black', bar: false, wing2: true },
     formula: { rim: 'race', rimCol: 'dark', ring: '#e33527', bump: 'none' },
-    poster: { rim: 'five', bump: 'art', lamps: [], tails: [[.7, .78, .15, .15, 1], [.7, .59, .15, .15, 1]], door: [.52, -.5], aero: true },
-    bull: { rim: 'race', rimCol: 'dark', caliper: '#d8201c', bump: 'art', lamps: [], tails: [], door: [.62, -.5], aero: true, roofCol: 'paint' },
-    drop: { rim: 'race', rimCol: 'dark', caliper: '#e9c412', bump: 'art', lamps: [[.6, .68, .3, .075]], tails: [], pipes: [.62, [0]], roofCol: 'black', wing2: true, door: [.5, -.45] },
-    royal: { rim: 'mesh', rimCol: 'dark', caliper: '#1f6fd0', bump: 'art', lamps: [], tails: [], roofCol: 'black', door: [.62, -.42], aero: true }
+    poster: { rim: 'five', bump: 'art', lamps: [], tails: [[.7, .78, .155, .155, 1], [.7, .59, .155, .155, 1]], air: [[.3, 0, .86, .085], [.3, .68, .2, .08]], door: [.52, -.5], aero: true },
+    bull: { rim: 'race', rimCol: 'dark', caliper: '#d8201c', bump: 'art', lamps: [], tails: [], air: [[.285, .5, .58, .12, .08]], door: [.62, -.5], aero: true, roofCol: 'paint' },
+    drop: { rim: 'race', rimCol: 'dark', caliper: '#e9c412', bump: 'art', lamps: [[.605, .66, .34, .085, 0, .3]], tails: [], air: [[.25, .4, .58, .1, .05]], pipes: [.62, [0]], roofCol: 'black', wing2: true, door: [.5, -.45] },
+    royal: { rim: 'mesh', rimCol: 'dark', caliper: '#1f6fd0', bump: 'art', lamps: [], tails: [], air: [[.3, .6, .5, .13]], roofCol: 'black', door: [.62, -.42], aero: true }
   };
   const shade = (c, k) => '#' + new THREE.Color(c).multiplyScalar(k).getHexString();
 
@@ -92,7 +92,7 @@ const Looks = (() => {
   const store = new Map();
   function art(shape, S, color, n) {
     const key = shape + color + n; if (store.has(key)) { const a = store.get(key); store.delete(key); store.set(key, a); return a; }
-    const T = 1024, x0 = S.b[0][0], x1 = S.b[S.b.length - 1][0], L = Math.max(-x0, x1) + .05, PX = T / 2 / L, top = Math.max(...S.b.map(q => q[3])) + .06, Q = T / 4, c = document.createElement('canvas'); c.width = c.height = T; const g = c.getContext('2d'), D = PAINT[shape](color, n), Y = y => (top - y) * PX;
+    const T = matchMedia('(pointer: coarse)').matches ? 1024 : 2048, x0 = S.b[0][0], x1 = S.b[S.b.length - 1][0], L = Math.max(-x0, x1) + .05, PX = T / 2 / L, top = Math.max(...S.b.map(q => q[3])) + .06, Q = T / 4, c = document.createElement('canvas'); c.width = c.height = T; const g = c.getContext('2d'), D = PAINT[shape](color, n), Y = y => (top - y) * PX;
     g.fillStyle = color; g.fillRect(0, 0, T, T);
     const part = (x, y, w, h, X, Yy, k, draw) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); draw(painter(g, X, Yy, k)); g.restore(); };
     for (const s of [0, 1]) part(0, s * Q, T, Q, s ? x => (x + L) * PX : x => (L - x) * PX, Y, PX, p => {
@@ -103,7 +103,7 @@ const Looks = (() => {
     part(T / 2, 2 * Q, T / 2, Q, z => (L / 2 - z) * PX, Y, PX, p => D.f && D.f(p));
     part(0, 3 * Q, T, Q, x => (L - x) * PX / 2, z => (L / 2 - z) * PX / 2, PX / 2, p => { D.t && D.t(p); if (!S.mono) p.seam([[(S.c ? S.c[S.c.length - 1][0] : .5) + .02, S.w * .74], [x1 - .3, S.w * .68], [x1 - .22, 0], [x1 - .3, -S.w * .68], [(S.c ? S.c[S.c.length - 1][0] : .5) + .02, -S.w * .74]], .014); });
     const tex = new THREE.CanvasTexture(c); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 8; const a = { tex, L, top }; store.set(key, a);
-    if (store.size > 18) { const [k, old] = store.entries().next().value; store.delete(k); old.tex.dispose(); } return a;
+    if (store.size > 10) { const [k, old] = store.entries().next().value; store.delete(k); old.tex.dispose(); } return a;
   }
   const lerp = (st, x) => { let i = 0; while (i < st.length - 2 && st[i + 1][0] < x) i++; const a = st[i], b = st[i + 1]; return a[3] + (b[3] - a[3]) * (x - a[0]) / (b[0] - a[0]); };
   return { EXTRA, art };

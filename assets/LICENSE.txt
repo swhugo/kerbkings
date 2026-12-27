@@ -1,0 +1,6 @@
+Pictures made from Poly Haven assets (https://polyhaven.com), licence CC0, free for any use:
+sky: table_mountain_1_puresky   road: asphalt_track   grass: leafy_grass   rock: cliff_side
+fir: fir_sapling_medium   tuft: grass_medium_01
+sky_dry: syferfontein_18d_clear_puresky   sky_sea: kloofendal_48d_partly_cloudy_puresky
+red: red_sand   stony: red_laterite_soil_stones   sandrock: rock_face_03   sand: coast_sand_01   concrete: concrete_floor_worn_001
+dry: wild_rooibos_bush, searsia_lucida, quiver_tree_02 (cacti drawn by code)   med: island_tree_02, searsia_lucida, othonna_cerarioides (palms drawn by code)

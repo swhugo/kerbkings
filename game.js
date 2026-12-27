@@ -26,11 +26,19 @@
   // ---------- graphics ----------
   const renderer = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: true });
   renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.45; // light like in a camera
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.setScissorTest(true);
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.setScissorTest(true); Models.shadows(renderer);
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   const pm = new THREE.PMREMGenerator(renderer);
   const envs = {};
   function envOf(theme, t) { const k = theme + t; if (envs[k]) return envs[k]; const s = new THREE.Scene(); s.add(World.sky(World.palette(World.THEMES[theme], t))); const g = new THREE.Mesh(new THREE.CircleGeometry(2000, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(World.THEMES[theme].land).multiplyScalar(1 - .8 * t) })); g.rotation.x = -Math.PI / 2; g.position.y = -30; s.add(g); return envs[k] = pm.fromScene(s, 0, 1, 3000).texture; }
+  function envReal(k) { const n = 'real' + Real.now + k; if (envs[n]) return envs[n]; const s = new THREE.Scene(), d = Real.sky(), t = Real.LOOKS[Real.now].tint; d.material.uniforms.uTint.value.setRGB(...(k ? [t[0] * .72, t[1] * .49, t[2] * .36] : t)); s.add(d); return envs[n] = pm.fromScene(s, 0, 1, 3000).texture; }
+  function envTown() { // the harbour at night: dark sky, a warm glow, rows of lamps and windows to shine in the paint
+    if (envs.town) return envs.town; const s = new THREE.Scene(); s.add(World.sky(World.palette(World.THEMES.city, 1))); const box = new THREE.BoxGeometry(1, 1, 1), add = (c, k, x, y, z, a, b, d, r) => { const m = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.scale.set(a, b, d); m.rotation.y = r || 0; s.add(m); };
+    add('#2b2723', 1, 0, -12, 0, 900, .1, 900); for (let i = 0; i < 46; i++) { const a = i * 2.4, r = 70 + i % 7 * 9, h = 14 + (i * 37 % 40); add('#0c0d10', 1, Math.cos(a) * r, h / 2 - 8, Math.sin(a) * r, 13, h, 13, -a); for (let k = 0; k < 5; k++) add(k % 3 ? '#ffb060' : '#bcd8ff', 2.2, Math.cos(a) * (r - 7), -4 + (k * 13 + i * 5) % h, Math.sin(a) * (r - 7), .3, 1.4, 3 + k, -a); } for (const x of [-5, 5]) for (let z = -60; z <= 60; z += 20) add('#ffd9a0', 16, x, 8, z, 1.2, .2, 2.6); return envs.town = pm.fromScene(s, .01, .5, 3000).texture;
+  }
+  function envRain() { // grey clouds all around, so a wet road shines grey and not blue
+    if (envs.rain) return envs.rain; const s = new THREE.Scene(), g = new THREE.SphereGeometry(500, 32, 20), p = g.attributes.position, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const y = p.getY(i) / 500, v = y < 0 ? .16 : .55 + .55 * Math.min(1, y * 1.6); c.set([v * .97, v, v * 1.04], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); s.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide }))); return envs.rain = pm.fromScene(s, 0, 1, 3000).texture;
+  }
   const mkCam = () => new THREE.PerspectiveCamera(62, 1, .25, 5200);
 
   // showroom
@@ -95,7 +103,7 @@
   function nextCam(v) { v.mode = (v.mode + 1) % 3; if (!two) { save.cam = v.mode; store(); } if (v.msgT <= 0 || v.camMsg) { say(v, `<small>${VIEWS[v.mode]}</small>`, 1); v.camMsg = true; } }
   function read(v, i) {
     const I = v.car.inp, on = k => v.map[k].some(c => keys[c]) || touch[i][k] ? 1 : 0;
-    I.steer = on('right') - on('left'); I.gas = on('gas'); I.brake = on('brake'); I.hand = on('hand');
+    I.steer = on('right') - on('left'); I.gas = on('gas'); I.brake = on('brake'); I.hand = on('hand'); if (touch[i].hand && !I.brake) I.gas = 1; // one thumb is enough to drift on an iPad
     if (v.car.menu) { I.nav = Math.sign(on('brake') + on('right') - on('left') - (v.map.gas.some(c => keys[c]) ? 1 : 0)); I.ok = on('hand') || touch[i].gas || (!two && keys.Enter) ? 1 : 0; }
     const pad = navigator.getGamepads && navigator.getGamepads()[i];
     if (pad && pad.connected) { const a = pad.axes[0], b = n => pad.buttons[n] ? pad.buttons[n].value : 0; if (Math.abs(a) > .12) I.steer = Math.sign(a) * ((Math.abs(a) - .12) / .88) ** 1.4; I.gas = Math.max(I.gas, b(7), b(0)); I.brake = Math.max(I.brake, b(6), b(2)); if (b(1) || b(5)) I.hand = 1; if (v.car.menu) { const y = pad.axes[1] || 0; if (b(13) || y > .5) I.nav = 1; else if (b(12) || y < -.5) I.nav = -1; if (b(0)) I.ok = 1; } if (b(3) && !v.y3) nextCam(v); v.y3 = b(3); if (b(9) && !v.y9) { v.y9 = 1; pause(); } else if (!b(9)) v.y9 = 0; }
@@ -123,11 +131,11 @@
   function sound() {
     if (!ac) return; const t = ac.currentTime; master.gain.setTargetAtTime(save.sound && G && !paused ? .55 : 0, t, .05);
     if (!G) return;
-    const list = G.views.map(v => ({ c: v.car, vol: 1 })), me = G.views[0].car; let n = null, nd = 60;
+    const list = G.show ? [] : G.views.map(v => ({ c: v.car, vol: 1 })), me = G.views[0].car; let n = null, nd = 60;
     for (const c of G.cars) if (!G.views.some(v => v.car === c)) { const d = Math.hypot(c.x - me.x, c.z - me.z); if (d < nd) { nd = d; n = c; } }
-    { let d = 1e9; for (const z of G.w.zones) { let g = Math.abs(me.idx - z); g = Math.min(g, G.T.n - g) * G.T.ds; d = Math.min(d, g); } const drift = G.views.some(v => v.car.dp > 60) ? .1 : 0; cheer.gain.setTargetAtTime((.015 + .16 * Math.max(0, 1 - d / 110) + drift) * (.8 + .2 * Math.sin(t * 3)), t, .25); }
+    { let d = 1e9; for (const z of G.w.zones) { let g = Math.abs(me.idx - z); g = Math.min(g, G.T.n - g) * G.T.ds; d = Math.min(d, g); } const drift = G.views.some(v => v.car.dp > 60) ? .1 : 0; cheer.gain.setTargetAtTime((G.show ? .13 : .015 + .16 * Math.max(0, 1 - d / 110) + drift) * (.8 + .2 * Math.sin(t * 3)), t, .25); }
     patter.gain.setTargetAtTime(.09 * G.rain, t, .3);
-    if (n) list.push({ c: n, vol: .5 * (1 - nd / 60) });
+    if (n && !G.show) list.push({ c: n, vol: .5 * (1 - nd / 60) });
     engines.forEach((e, i) => {
       const q = list[i]; if (!q) { e.g.gain.setTargetAtTime(0, t, .05); e.ng.gain.setTargetAtTime(0, t, .05); return; }
       const c = q.c, ev = c.spec.ev, gas = G.go ? c.inp.gas : (c.inp.gas ? .6 : 0), rpm = G.go ? c.rpm : .2 + gas * .5, f = ev ? 150 + rpm * 950 : 42 + rpm * (c.spec.mass > 1500 ? 125 : 190);
@@ -141,14 +149,14 @@
   let G = null, paused = false, cup = null, setup = { track: 0, laps: 3, league: 0, weather: 'sun', time: '', wear: save.wear !== false }, duo = { cars: ['tarn', 'tarn'], drivers: ['mira', 'otto'], ai: true, drift: false };
   const worlds = {};
   function world(T) {
-    if (worlds.id === T.key) return worlds.w;
-    if (worlds.w) worlds.w.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) for (const m of [].concat(o.material)) { if (m.map) m.map.dispose(); m.dispose(); } });
+    const gq = Real.Q[save.gfx] || Real.Q.high; if (worlds.id === T.key + save.gfx) return worlds.w;
+    if (worlds.w) worlds.w.scene.traverse(o => { Models.drop(o); if (o.material) for (const m of [].concat(o.material)) { if (m.map) m.map.dispose(); m.dispose(); } });
     const w = World.build(T), scene = new THREE.Scene(); scene.add(w.group);
     // keep outdoor reflections for the cars, but let sun and sky light the ground
-    w.group.traverse(o => { if (o.material) for (const m of [].concat(o.material)) if ('envMapIntensity' in m) m.envMapIntensity = .3; });
+    w.group.traverse(o => { if (o.material) for (const m of [].concat(o.material)) if ('envMapIntensity' in m) m.envMapIntensity = w.real ? 1 : .3; });
     scene.fog = new THREE.Fog(w.th.fog, 250, 1700);
-    const sun = new THREE.DirectionalLight(w.th.sun, w.th.sunI * .62); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 1, far: 320 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .05; scene.add(sun, sun.target);
-    Object.assign(worlds, { id: T.key, w: { ...w, scene, sun } }); return worlds.w;
+    const sun = new THREE.DirectionalLight(w.th.sun, w.th.sunI * .62); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 1, far: 320 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .05; scene.add(sun, sun.target); let far = null; if (w.real) { sun.shadow.mapSize.set(gq.near, gq.near); if (gq.far) { Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30 }); far = Real.farSun(gq.far); scene.add(far, far.target); } }
+    Object.assign(worlds, { id: T.key + save.gfx, w: { ...w, scene, sun, far, gq } }); return worlds.w;
   }
 
   // a box of falling rain that follows the camera; the shader moves the drops
@@ -164,13 +172,22 @@
   function atmosphere(force) {
     G.moodT = (G.moodT || 0) - 1; if (!force && G.moodT > 0) return; G.moodT = 12;
     const u = clamp(G.time / (G.span * .8), 0, 1), t = G.tod[0] + (G.tod[1] - G.tod[0]) * u, ph = t < .3 ? 0 : t < .75 ? .5 : 1;
-    G.dark = G.w.mood(G.w.scene, G.w.sun, t, G.rain, G.wet); G.w.scene.environment = envOf(G.T.def.theme, ph);
+    G.dark = G.w.mood(G.w.scene, G.w.sun, t, G.rain, G.wet); const real = G.w.real && G.w.group.userData.photo > .5; G.w.scene.environment = real ? envReal(t < .25 ? 0 : 1) : G.w.real && ph < .6 ? envRain() : G.w.real && G.T.def.theme === 'city' ? envTown() : envOf(G.T.def.theme, ph);
     for (const v of G.views) if (v.head) v.head.intensity = 2.2 * G.dark; for (const c of G.cars) if (c.beam) { c.beam.visible = G.dark > .02; c.beam.material.opacity = G.dark * .8; }
   }
   const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, 'rgba(255,240,205,.75)'); q.addColorStop(1, 'rgba(255,240,205,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
   const beamGeo = new THREE.PlaneGeometry(17, 6).rotateX(-Math.PI / 2);
 
-  function start(o) { $('#load').hidden = false; menu.hidden = true; over.hidden = true; setTimeout(() => { begin(o); $('#load').hidden = true; }, 60); }
+  // let the graphics card prepare all surfaces at the same time while "loading" is on the screen. One after the other takes much longer the first time
+  async function warm() {
+    const gl = renderer.getContext(), ext = gl.getExtension('KHR_parallel_shader_compile'), me = G; if (!ext || !me) return; const own = ['linkProgram', 'getProgramParameter'], list = [], mats = new Set(), check = renderer.debug.checkShaderErrors, w = me.w;
+    gl.linkProgram = function (p) { list.push(p); return WebGL2RenderingContext.prototype.linkProgram.call(this, p); }; gl.getProgramParameter = function (p, q) { return q === gl.ACTIVE_UNIFORMS || q === gl.ACTIVE_ATTRIBUTES ? 0 : WebGL2RenderingContext.prototype.getProgramParameter.call(this, p, q); }; renderer.debug.checkShaderErrors = false;
+    w.scene.traverse(m => { if (m.material) for (const x of [].concat(m.material)) mats.add(x); if (m.customDepthMaterial) mats.add(m.customDepthMaterial); });
+    try { size(); if (w.real && w.gq.post) renderer.setRenderTarget(Real.target(renderer, w.gq.post)); renderer.compile(w.scene, me.views[0].cam); } catch (e) { console.warn(e); } finally { renderer.setRenderTarget(null); for (const k of own) delete gl[k]; renderer.debug.checkShaderErrors = check; }
+    for (let i = 0; i < 1200 && list.some(p => gl.isProgram(p) && !gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR)); i++) await new Promise(r => setTimeout(r, 25));
+    mats.forEach(m => m.dispose()); // the real ones are made at the first picture, and then they come out of the memory of the card
+  }
+  function start(o) { $('#load').hidden = false; menu.hidden = true; over.hidden = true; setTimeout(() => Real.need(TRACKS[o.track].theme).then(() => { begin(o); G.hold = true; const me = G; return warm().then(() => { me.hold = false; $('#load').hidden = true; }); }), 60); }
   function begin(o) {
     if (G) cleanup();
     const def = TRACKS[o.track], pits = !!o.wear && !o.test && o.laps !== 0 && o.mode !== 'trial' && o.mode !== 'drift' && !o.drift, T = P.buildTrack(def, pits), w = world(T); two = o.mode === 'duo';
@@ -196,7 +213,7 @@
     entries.forEach((e, i) => {
       const C = carOf(e.id), c = P.newCar(T, P.spec(C, e.up, e.dr), o.mode === 'trial' ? -170 : -9 - i * 8, o.mode === 'trial' ? 0 : i % 2 ? 2.7 : -2.7);
       Object.assign(c, { name: e.name, color: e.color, skill: e.skill, num: e.me != null ? e.me + 1 : i + 11, lapStart: 0, skid: 0, me: e.me, hold: e.me != null ? c.spec.hold : 1, dr: e.dr, vy: c.y, roll: 0, pitch: 0, carId: e.id });
-      c.mesh = Models.car(C.shape, e.color, c.num, false, e.dr); w.scene.add(c.mesh); G.cars.push(c);
+      c.mesh = Models.car(C.shape, e.color, c.num, false, e.dr); Models.simple(c.mesh); w.scene.add(c.mesh); G.cars.push(c);
       c.slot = i; if (G.wet) c.kind = 'rain';
       if (e.me == null) { P.makeAI(T, c, e.skill); c.ai.slot = i; if (G.tod[1] > .4) { c.beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); c.beam.position.set(9.5, .06, 0); c.mesh.add(c.beam); } }
       else G.views[e.me] = view(c, e.me, two);
@@ -224,7 +241,8 @@
   }
   const say = (v, html, t = 2.5) => { v.camMsg = false; v.q.msg.innerHTML = html; v.msgT = t; };
   function cleanup() {
-    for (const c of G.cars) { if (c.crew) c.crew.clear(); G.w.scene.remove(c.mesh); } for (const b of G.bits) G.w.scene.remove(b.m); if (G.ghost) G.w.scene.remove(G.ghost.mesh); for (const v of G.views) if (v.head) G.w.scene.remove(v.head, v.head.target);
+    if (G.show) { G.show.clear(); G.show.el.remove(); } $('#huds').hidden = false;
+    for (const c of G.cars) { if (c.crew) c.crew.clear(); G.w.scene.remove(c.mesh); Models.gone(c.mesh); } for (const b of G.bits) G.w.scene.remove(b.m); if (G.ghost) G.w.scene.remove(G.ghost.mesh); for (const v of G.views) if (v.head) G.w.scene.remove(v.head, v.head.target);
     if (G.drops) { G.w.scene.remove(G.drops); G.drops.geometry.dispose(); G.drops.material.dispose(); }
     G.fx.remove(); $('#huds').innerHTML = ''; $('#split').hidden = true; pads(false); G = null;
   }
@@ -263,7 +281,7 @@
     G.over = true; const ord = P.order(G), lead = ord[0];
     // cars that are still driving get an estimated time
     const time = c => c.done || G.time + (G.laps * G.T.L - c.prog) / (G.T.L / (c.best || P.lapEstimate(G.T, c.spec)));
-    const rows = ord.map((c, i) => ({ c, i, t: time(c) })).sort((a, b) => a.t - b.t); let extra = '', btn = '<button class="go" data-a="again">Race again</button><button data-a="home">Menu</button>';
+    const rows = ord.map((c, i) => ({ c, i, t: time(c) })).sort((a, b) => a.t - b.t); let stage = null, extra = '', btn = '<button class="go" data-a="again">Race again</button><button data-a="home">Menu</button>';
     if (G.mode === 'race' || G.mode === 'cup') {
       const pos = rows.findIndex(r => r.c.me === 0), win = G.rival ? 0 : Math.round(LEAGUES[G.league].prize * SHARE[pos]); save.cr += win; extra = win ? `<p class="money">+${cr(win)}, you now have ${cr(save.cr)}</p>` : '';
       if (G.career) { extra += careerEnd(pos < G.career.goal); btn = ''; }
@@ -272,19 +290,38 @@
         const tab = Object.entries(cup.pts).sort((a, b) => b[1] - a[1]);
         extra += `<h3>Cup points after race ${cup.round} of 4</h3><table>${tab.map(([n, p], i) => `<tr class="${n === 'You' ? 'me' : ''}"><td>${i + 1}</td><td>${n}</td><td>${p}</td></tr>`).join('')}</table>`;
         if (cup.round < 4) btn = '<button class="go" data-a="next">Next race</button><button data-a="home">Leave the cup</button>';
-        else { const place = tab.findIndex(t => t[0] === 'You') + 1, b = place <= 3 ? Math.round(LEAGUES[cup.league].prize * [4, 2, 1][place - 1]) : 0; save.cr += b; if (place === 1) save.cups[cup.league] = (save.cups[cup.league] || 0) + 1; extra += `<h2>${place === 1 ? 'You won the cup!' : 'You finished the cup in ' + nth(place) + ' place'}</h2>${b ? `<p class="money">Cup prize: +${cr(b)}</p>` : ''}`; cup = null; btn = '<button class="go" data-a="home">Menu</button>'; }
+        else { stage = tab.slice(0, 3).map(([n]) => rows.find(r => r.c.name === n).c); const place = tab.findIndex(t => t[0] === 'You') + 1, b = place <= 3 ? Math.round(LEAGUES[cup.league].prize * [4, 2, 1][place - 1]) : 0; save.cr += b; if (place === 1) save.cups[cup.league] = (save.cups[cup.league] || 0) + 1; extra += `<h2>${place === 1 ? 'You won the cup!' : 'You finished the cup in ' + nth(place) + ' place'}</h2>${b ? `<p class="money">Cup prize: +${cr(b)}</p>` : ''}`; cup = null; btn = '<button class="go" data-a="home">Menu</button>'; }
       }
       store();
     }
     const me = rows.findIndex(r => r.c.me != null), title = two ? `${rows[me].c.name} beats ${rows.filter(r => r.c.me != null)[1].c.name}!` : ['You win!', 'Second place', 'Third place'][me] || nth(me + 1) + ' place';
-    panel(`<h2>${title}</h2><table><tr><th></th><th>Driver</th><th>Car</th><th>Time</th><th>Best lap</th></tr>${rows.map((r, i) => `<tr class="${r.c.me != null ? 'me' : ''}"><td>${i + 1}</td><td>${r.c.name}</td><td>${carOf(r.c.carId).name}</td><td>${i ? '+' + (r.t - rows[0].t).toFixed(1) + ' s' : fmt(r.t)}</td><td>${fmt(r.c.best)}</td></tr>`).join('')}</table>${extra}<div class="row">${btn}</div>`);
+    const show = () => panel(`<h2>${title}</h2><table><tr><th></th><th>Driver</th><th>Car</th><th>Time</th><th>Best lap</th></tr>${rows.map((r, i) => `<tr class="${r.c.me != null ? 'me' : ''}"><td>${i + 1}</td><td>${r.c.name}</td><td>${carOf(r.c.carId).name}</td><td>${i ? '+' + (r.t - rows[0].t).toFixed(1) + ' s' : fmt(r.t)}</td><td>${fmt(r.c.best)}</td></tr>`).join('')}</table>${extra}<div class="row">${btn}</div>`);
+    const top = stage || rows.slice(0, 3).map(r => r.c); if (top.some(c => c.me != null)) ceremony(top, show, stage ? ' the cup' : ''); else show();
+  }
+  // the ceremony: everything stops, the podium stands on the road in front of the fans
+  function ceremony(top, show, what) {
+    const T = G.T, W = G.w, v = G.views[0], [i0, s] = W.stands.slice().sort((a, b) => Math.abs(T.at(a[0]).slope) - Math.abs(T.at(b[0]).slope))[0] || [2, 1], p = T.at(i0), dx = -s * p.nx, dz = -s * p.nz, at = (f, r) => [p.x + dx * f - dz * r, p.z + dz * f + dx * r], a = Math.atan2(dz, dx);
+    for (const c of G.cars) { if (c.crew) { c.crew.clear(); c.crew = null; } c.mesh.visible = false; if (c.beam) c.beam.visible = false; } if (G.ghost) G.ghost.mesh.visible = false; for (const b of G.bits) b.m.visible = false;
+    top.forEach((c, i) => { const [x, z] = at(i ? -.6 : -.2, [-5.6, 5.8, -9.4][i]), h = a + [.75, -.75, .75][i]; c.x = x; c.z = z; c.y = p.y; c.h = h; c.vx = c.vz = c.speed = 0; c.idx = (i0 + T.n) % T.n; c.mesh.position.set(x, p.y, z); c.mesh.rotation.set(0, -h, 0); c.mesh.visible = true; c.mesh.userData.body.rotation.set(0, 0, 0); });
+    const eye = v.car; if (!top.includes(eye)) { const [x, z] = at(3, 0); Object.assign(eye, { x, z, y: p.y, h: a, vx: 0, vz: 0, speed: 0, idx: (i0 + T.n) % T.n }); }
+    v.mode = 0; $('#huds').hidden = true; $('#split').hidden = true; pads(false); const el = document.createElement('div'); el.id = 'cer'; el.innerHTML = '<b role="status"></b><button>Skip</button>'; document.body.append(el);
+    const end = () => { if (!G || !G.show || G.show.shown) return; G.show.shown = true; el.remove(); show(); }; el.querySelector('button').onclick = end; const [x, z] = at(-1.2, 0);
+    G.show = Podium.make(W.scene, { x, y: p.y, z, a }, top.map(c => ({ d: c.dr, name: c.name, car: carOf(c.carId).name })), { what, text: h => { el.querySelector('b').innerHTML = h; }, medal: () => { tune([[660, 0], [880, .13], [1100, .26]], .5); }, cup: () => tune([[523, 0], [523, .18], [523, .3], [698, .42], [880, .78], [784, 1.14], [880, 1.32], [1047, 1.5]], .9) });
+    G.show.el = el; G.show.finish = end; setTimeout(() => { const b = el.querySelector('button'); if (b) b.focus(); }, 1500); renderer.shadowMap.needsUpdate = true;
+  }
+  function playShow(dt) {
+    const S = G.show, v = G.views[0]; S.update(dt); v.fix = [S.view[0].toArray(), S.view[1].toArray(), S.view[2]]; camera(v, dt); G.w.clock.value += dt; atmosphere(); G.fx.step(dt); if (G.drops) { G.drops.material.uniforms.uT.value += dt; }
+    if (v.head) { v.head.position.copy(v.cam.position); v.head.position.y += 2; v.head.target.position.copy(S.view[1]); v.head.intensity = 1.4 * G.dark; } if (S.done) S.finish();
+  }
+  function tune(notes, last) { // a small fanfare
+    if (!ac) return; notes.forEach(([f, at], i) => { const n = ac.currentTime + at, L = i === notes.length - 1 ? last : .16; for (const [k, vol] of [[1, .16], [1.5, .06], [2, .05]]) { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sawtooth'; o.frequency.value = f * k * .5; g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(vol, n + .02); g.gain.exponentialRampToValueAtTime(.001, n + L + .12); o.connect(g); g.connect(master); o.start(n); o.stop(n + L + .15); } });
   }
   function panel(html) { box.innerHTML = html; over.hidden = false; const b = box.querySelector('.go'); if (b) b.focus(); }
   function pause() { if (!G || G.over) return; paused = true; panel(`<h2>Pause</h2>${keyHelp()}<div class="row"><button class="go" data-a="resume">Keep racing</button><button data-a="restart">Restart</button><button data-a="home">${G.mode === 'cup' ? 'Leave the cup' : 'Menu'}</button>${G.career ? '<button data-a="career">Career</button>' : ''}${G.test ? '<button data-a="garage">Back to the garage</button>' : ''}</div>`); }
   function resume() { paused = false; over.hidden = true; }
   const keyHelp = () => two ? '<table><tr><th></th><th>Player 1 (top)</th><th>Player 2 (bottom)</th></tr><tr><td>Drive</td><td>W A S D</td><td>Arrow keys</td></tr><tr><td>Handbrake</td><td>Space</td><td>Enter or right Shift</td></tr><tr><td>Camera</td><td>C</td><td>.</td></tr><tr><td>Back on the road</td><td>R</td><td>,</td></tr></table><p>Esc pauses, M turns the sound on or off. Two gamepads work too.</p>'
-    + '<p>To drift: steer, tap the handbrake, and stay on the gas. Steer the other way to stop.</p>'
-    : '<dl><dt>Arrows or W A S D</dt><dd>Steer, gas and brake</dd><dt>Space</dt><dd>Handbrake. To drift: steer, tap it, and stay on the gas. Tap it again to stop drifting</dd><dt>C</dt><dd>Change the camera</dd><dt>R</dt><dd>Back on the road</dd><dt>Esc</dt><dd>Pause</dd><dt>M</dt><dd>Sound on or off</dd><dt>iPad</dt><dd>Buttons for everything show up when you touch the screen</dd></dl>';
+    + '<p>To drift: steer, hold the handbrake, and stay on the gas. Let go of it to stop.</p>'
+    : '<dl><dt>Arrows or W A S D</dt><dd>Steer, gas and brake</dd><dt>Space</dt><dd>Handbrake. To drift: steer, hold it down, and stay on the gas. Let go to stop drifting</dd><dt>C</dt><dd>Change the camera</dd><dt>R</dt><dd>Back on the road</dd><dt>Esc</dt><dd>Pause</dd><dt>M</dt><dd>Sound on or off</dd><dt>iPad</dt><dd>Buttons for everything show up when you touch the screen</dd></dl>';
   box.onclick = e => { const a = e.target.closest('button')?.dataset.a; if (!a) return; if (a === 'resume') resume(); else if (a === 'home') home(); else if (a === 'next') cupRace(); else if (a === 'career') careerMenu(); else if (a === 'garage') { const id = G.test; leave(); garage(id); } else start(G.again); };
 
   // ---------- smoke and tyre marks ----------
@@ -336,12 +373,12 @@
     if (Math.abs(h.z) > .5) wear(h.z > 0 ? 'right' : 'left', h.v, 9);
   }
   function repair(c) { // the crew puts a whole car on the road again
-    const old = c.mesh, m = Models.car(carOf(c.carId).shape, c.color, c.num, false, c.dr); m.position.copy(old.position); m.rotation.copy(old.rotation); G.w.scene.add(m); G.w.scene.remove(old);
-    if (c.beam) m.add(c.beam); old.userData.skin.forEach(o => o.geometry.dispose()); c.mesh = m; c.log = []; c.broken = {}; if (c.imp) c.imp.length = 0; for (const v of G.views) if (v.car === c) v.inside = null;
+    const old = c.mesh, m = Models.car(carOf(c.carId).shape, c.color, c.num, false, c.dr); Models.simple(m); m.position.copy(old.position); m.rotation.copy(old.rotation); G.w.scene.add(m); G.w.scene.remove(old);
+    if (c.beam) m.add(c.beam); old.userData.skin.forEach(Models.drop); Models.gone(old); c.mesh = m; c.log = []; c.broken = {}; if (c.imp) c.imp.length = 0; for (const v of G.views) if (v.car === c) v.inside = null;
   }
   function drop(c, k, h) { // the part leaves the car and flies onto the road
     const u = c.mesh.userData, m = u.parts[k], box = new THREE.Box3(); delete u.parts[k]; c.hurt = Math.min(5, c.hurt + .5); c.mesh.updateMatrixWorld(true);
-    m.children.forEach(o => { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox); }); const mid = box.getCenter(new THREE.Vector3()); m.children.forEach(o => o.geometry.translate(-mid.x, -mid.y, -mid.z)); m.position.copy(mid);
+    Models.loose(m); m.children.forEach(o => { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox); }); const mid = box.getCenter(new THREE.Vector3()); m.children.forEach(o => o.geometry.translate(-mid.x, -mid.y, -mid.z)); m.position.copy(mid);
     m.visible = true; G.w.scene.attach(m); for (const v of G.views) if (v.car === c && k === 'front' && v.inside && v.inside.userData.nose) v.inside.userData.nose.visible = false;
     const r = () => Math.random() - .5, p = { x: m.position.x, z: m.position.z, idx: c.idx, lap: 0 }; m.rotation.reorder('XYZ');
     G.bits.push({ m, p, vx: c.vx * .75 + r() * 3, vz: c.vz * .75 + r() * 3, vy: 2.5 + Math.random() * 2.5, s: [r() * 9, r() * 9, r() * 9], life: 45, low: Math.min(.25, (box.max.y - box.min.y) / 2) });
@@ -402,10 +439,11 @@
     const fwd = -c.nx * Math.sin(c.h) + c.nz * Math.cos(c.h) > 0 ? 1 : -1; m.rotation.y = -c.h; m.rotation.z = Math.atan(c.slope * fwd);
     c.roll += (clamp(c.yaw * c.speed * .0035, -.06, .06) - c.roll) * k; c.pitch += (clamp(c.acc * .0035, -.045, .03) - c.pitch) * k; if (!G.go) c.pitch = 0;
     u.body.rotation.x = -c.roll; u.body.rotation.z = c.pitch; u.body.position.y = c.off && Math.abs(c.speed) > 3 ? Math.random() * .035 : 0;
-    c.spin = (c.spin || 0) - c.speed * dt / u.r; for (const w of u.wheels) { w.spin.rotation.z = c.spin; if (w.front) w.turn.rotation.y = -c.steer * .42; }
+    c.spin = (c.spin || 0) - c.speed * dt / u.r; for (const w of u.wheels) { w.spin.rotation.z = c.spin; if (w.front) w.turn.rotation.y = -c.steer * .42; } if (u.drive) u.drive(c.steer);
     u.tailM.emissiveIntensity = c.inp.brake ? 2.2 : .35;
   }
-  function camera(v, dt) {
+  function camera(v, dt) { if (v.fix) { const f = v.fix; v.cam.up.set(0, 1, 0); v.cam.position.set(...f[0]); v.cam.lookAt(...f[1]); v.cam.fov = f[2]; v.car.mesh.visible = true; return; } // a camera that stands still, for pictures
+   
     chase(v, dt); const c = v.car, cam = v.cam; // the TV camera shows the pit stop, but in the cockpit you stay in your seat
     v.tv = clamp((v.tv || 0) + (v.mode !== 1 && (c.menu || c.serv > 0) ? dt * 1.8 : -dt * 2.2), 0, 1); if (!v.tv) { v.tvT = 0; return; }
     v.tvT = (v.tvT || 0) + dt; const e = v.tv * v.tv * (3 - 2 * v.tv), a = c.h - 1.2 + Math.sin(v.tvT * .35) * .12, far = (two ? 7.8 : 7.2), at = cam.position.clone(), q = cam.quaternion.clone(), f = cam.fov;
@@ -464,24 +502,32 @@
 
   // lower the picture resolution when the computer is too slow, raise it again when there is room
   const maxRes = Math.min(devicePixelRatio, 1.75); let res = maxRes, slow = 0, fast = 0;
+  let settle = 0, raised = 0, calm = 4000; // just after loading everything is slow for a moment, that does not count
   function adapt(ms) {
-    if (!G || paused || ms > 200) return; if (ms > 21) { slow += ms; fast = 0; } else { slow = Math.max(0, slow - ms); fast += ms; }
-    if (slow > 700 && res > .6) { res = Math.max(.6, res * .85); renderer.setPixelRatio(res); slow = 0; } else if (fast > 12000 && res < maxRes) { res = Math.min(maxRes, res * 1.1); renderer.setPixelRatio(res); fast = 0; }
+    if (!G || paused || G.steady || ms > 200) return; if (G.hold) { settle = 3500; return; } const top = G.w.real && G.w.gq.post ? Math.min(maxRes, 1.3) : maxRes; if (res > top) { res = top; renderer.setPixelRatio(res); } if (settle > 0) { settle -= ms; slow = fast = 0; return; } if (ms > 26) { slow += ms; fast = 0; } else { slow = Math.max(0, slow - ms); fast = ms > 19 ? Math.max(0, fast - ms) : fast + ms; }
+    if (slow > 700 && res > .6) { res = Math.max(.6, res * .88); renderer.setPixelRatio(res); slow = 0; if (raised && performance.now() - raised < 8000) calm = Math.min(30000, calm * 2); raised = 0; } else if (fast > calm && res < top) { raised = performance.now(); res = Math.min(top, res * 1.12); renderer.setPixelRatio(res); fast = 0; }
   }
   let lastT = 0, spinA = 2.5;
   function size() { const w = innerWidth, h = innerHeight, c = renderer.domElement, r = renderer.getPixelRatio(); if (c.width !== Math.floor(w * r) || c.height !== Math.floor(h * r)) renderer.setSize(w, h, false); return [w, h]; }
   function frame(t) {
-    requestAnimationFrame(frame); adapt(t - lastT); const dt = Math.min(.05, (t - lastT) / 1000 || 0); lastT = t; const [w, h] = size();
+    requestAnimationFrame(frame); adapt(t - lastT); const dt = Math.min(.05, (t - lastT) / 1000 || 0); lastT = t; const [w, h] = size(); if (G && G.hold) return;
     if (G) {
-      if (!paused) update(dt); sound(); const n = G.views.length, sun = G.w.sun, d = G.w.th.dir;
-      G.views.forEach((v, i) => {
+      if (!paused) { if (G.show) playShow(dt); else update(dt); } sound(); const views = G.show ? [G.views[0]] : G.views, n = views.length, sun = G.w.sun, d = G.w.th.dir, film = G.w.real && G.w.gq.post ? Real.target(renderer, G.w.gq.post) : null, photo = G.w.real ? G.w.group.userData.photo : 0;
+      const away = (x, z) => Math.min(...G.views.map(v => Math.hypot(v.cam.position.x - x, v.cam.position.z - z)));
+      for (const q of G.w.fans) { const e = away(q.x, q.z), near = G.w.gq.tufts > 0 && e < q.r * .6 + 9, mid = !near && e < q.r + 38; q.hi.visible = near; q.lo.visible = mid; q.far.visible = !near && !mid; }
+      for (const c of G.cars) { const e = away(c.mesh.position.x, c.mesh.position.z); Models.detail(c.mesh, G.show || e < 18 ? 0 : e < 45 ? 1 : 2); }
+      if (G.w.near2.length) for (const q of G.w.near2) q.m.visible = G.w.gq.tufts > 0 && G.views.some(v => { const e = Math.abs(v.car.idx - q.i); return Math.min(e, G.T.n - e) * G.T.ds < 88; });
+      views.forEach((v, i) => {
         const vh = h / n, y = h - (i + 1) * vh, c = v.car; v.cam.aspect = w / vh; v.cam.updateProjectionMatrix(); renderer.setViewport(0, y, w, vh); renderer.setScissor(0, y, w, vh);
         const fx = c.x + Math.cos(c.h) * 28, fz = c.z + Math.sin(c.h) * 28; sun.target.position.set(fx, c.y, fz); sun.position.set(fx + d[0] * 150, c.y + d[1] * 150, fz + d[2] * 150);
         const u = c.mesh.userData, sit = v.mode === 1 && v.inside; c.mesh.visible = v.mode < 2; if (sit) { u.body.children.forEach(o => { o.visible = o === v.inside; }); }
         if (G.drops) { const u = G.drops.material.uniforms; u.uCam.value.copy(v.cam.position); u.uV.value.set(c.vx, 0, c.vz); }
         const seg = G.T.S[c.idx]; v.dim = (v.dim || 0) + ((seg.tn ? 1 : 0) - (v.dim || 0)) * Math.min(1, dt * 3); renderer.toneMappingExposure = 1.45 * (1 - .3 * v.dim); if (G.drops) G.drops.visible = G.rain > .01 && !seg.tn; // it is darker in a tunnel, and dry
         if (sit) mirror(v, i);
-        renderer.render(G.w.scene, v.cam); renderer.toneMappingExposure = 1.45; c.mesh.visible = true; if (sit) u.body.children.forEach(o => { o.visible = o !== v.inside; });
+        if (G.w.far && G.w.group.userData.moved) { G.w.far.at = null; G.w.group.userData.moved = false; } if (G.w.far && !i) Real.followSun(G.w.far, c.x + Math.cos(c.h) * 60, c.y, c.z + Math.sin(c.h) * 60); if (photo) renderer.toneMappingExposure *= 1 - .45 * photo;
+        if (film) { const p = renderer.getPixelRatio(); film.viewport.set(0, y * p, w * p, vh * p); film.scissor.copy(film.viewport); film.scissorTest = true; renderer.setRenderTarget(film); }
+        renderer.render(G.w.scene, v.cam); if (film) { renderer.setRenderTarget(null); if (i === n - 1) Real.finish(renderer, (1.3 + .08 * photo) * (1 - .3 * v.dim), n > 1 || !G.w.gq.blur || v.fix ? 0 : clamp((Math.abs(c.speed) - 18) / 45, 0, 1) * (v.mode === 1 ? .35 : 1)); }
+        renderer.toneMappingExposure = 1.45; c.mesh.visible = true; if (sit) u.body.children.forEach(o => { o.visible = o !== v.inside; });
       });
     } else {
       sound(); spinA += dt * .35; table.rotation.y = spinA; const wide = w > 760, mw = wide ? menu.offsetWidth : 0;
@@ -505,9 +551,10 @@
   const lapPick = () => `<div><h3>Laps</h3><div class="row">${[1, 2, 3, 5, 8].map(n => `<button class="${n === setup.laps ? 'on' : ''}" data-a="laps:${n}">${n}</button>`).join('')}</div></div>`;
   const choice = (a, sel, list) => `<div class="row">${list.map(([k, n]) => `<button class="${k === sel ? 'on' : ''}" data-a="${a}:${k}">${n}</button>`).join('')}</div>`;
   const skyPick = () => `<div><h3>Weather</h3>${choice('weather', setup.weather, [['sun', 'Dry'], ['rain', 'Rain'], ['change', 'Changing']])}</div><div><h3>Time of day</h3>${choice('time', setup.time || usual(setup.track), [['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night'], ['fast', 'Day turns into night']])}</div>`;
+  const gfxPick = () => `<div><h3>Graphics</h3>${choice('gfx', save.gfx || 'high', Object.entries(Real.Q).map(([k, q]) => [k, q.name]))}</div>`;
   const wearPick = () => `<div><h3>Tyre wear and fuel</h3>${choice('wear', setup.wear ? '1' : '', [['', 'Off, no pit stops'], ['1', 'On, with pit stops']])}${setup.wear ? '<p style="margin-top:8px">Your fuel never drops below 10%, so you can always finish. But worn tyres slide, so a stop can still be worth it. In better cars, tyres and fuel last longer, so you need fewer stops. The pit road leaves the track on the right, just after the start line, and runs behind a wall. Keep right and touch the white line, and the car goes to your crew by itself. Then choose new tyres, fuel or a repair with up and down, and press Space. Tyres with a blue ring are for rain, yellow is for a dry road. To stay out, steer left right after the entry.</p>' : ''}</div>`;
   const leaguePick = () => `<div><h3>Opponents</h3><div class="pick">${LEAGUES.map((l, i) => `<button class="${i === setup.league ? 'on' : ''}" data-a="league:${i}">${l.name}<small>${l.text}. 1st place: ${cr(l.prize)}</small></button>`).join('')}</div></div>`;
-  const pickers = again => ({ home, mycar: x => { save.cur = x; store(); show(x, mine().color); again(); }, mydriver: x => { save.driver = x; store(); show(save.cur, mine().color); again(); }, track: x => { setup.track = +x; again(); }, laps: x => { setup.laps = +x; again(); }, weather: x => { setup.weather = x; again(); }, time: x => { setup.time = x; again(); }, wear: x => { setup.wear = save.wear = !!x; store(); again(); }, league: x => { setup.league = +x; again(); } });
+  const pickers = again => ({ home, mycar: x => { save.cur = x; store(); show(x, mine().color); again(); }, mydriver: x => { save.driver = x; store(); show(save.cur, mine().color); again(); }, track: x => { setup.track = +x; again(); }, gfx: x => { save.gfx = x; store(); again(); }, laps: x => { setup.laps = +x; again(); }, weather: x => { setup.weather = x; again(); }, time: x => { setup.time = x; again(); }, wear: x => { setup.wear = save.wear = !!x; store(); again(); }, league: x => { setup.league = +x; again(); } });
 
   // ---------- career ----------
   const rivalOf = r => r.dr === save.driver ? DRIVERS.find(d => d.id === 'mira') : driverOf(r.dr); // you cannot race against yourself
@@ -571,7 +618,7 @@
         del: () => { save.custom = save.custom.filter(o => o !== d); DRIVERS.splice(DRIVERS.indexOf(d), 1); save.driver = 'mira'; duo.drivers = duo.drivers.map((id, i) => id === d.id ? ['mira', 'otto'][i] : id); store(); show(save.cur, mine().color); driverMenu(); } });
     const i = $('#dname'); i.oninput = () => { d.name = i.value.replace(/[^\p{L}\p{N} .'-]/gu, '').replace(/'/g, '’').trim() || 'New driver'; store(); }; i.onkeydown = e => { if (e.key === 'Enter') i.blur(); };
   }
-  function raceMenu() { page(`<h2>Race</h2>${trackPick(setup.track)}${myPick()}${leaguePick()}${lapPick()}${skyPick()}${wearPick()}<div class="row"><button class="go" data-a="go">Start race</button>${back}</div>`, { ...pickers(raceMenu), go: () => start({ mode: 'race', ...setup }) }); }
+  function raceMenu() { page(`<h2>Race</h2>${trackPick(setup.track)}${myPick()}${leaguePick()}${lapPick()}${skyPick()}${wearPick()}${gfxPick()}<div class="row"><button class="go" data-a="go">Start race</button>${back}</div>`, { ...pickers(raceMenu), go: () => start({ mode: 'race', ...setup }) }); }
   function cupMenu() { page(`<h2>Cup</h2><p>Four races on four tracks. The winner of each race gets 10 points, then 7, 5, 3, 2 and 1. The first three in the cup win extra money.</p>${leaguePick()}${myPick()}<p>The weather changes from race to race: a dry day, an evening that turns into night, a rainy race, and a night with surprises.</p>${wearPick()}<p>Cups won: ${LEAGUES.map((l, i) => `${l.name} ${save.cups[i] || 0}`).join(', ')}</p><div class="row"><button class="go" data-a="go">Start cup</button>${back}</div>`, { ...pickers(cupMenu), go: () => { cup = { round: 0, pts: {}, league: setup.league }; cupRace(); } }); }
   function cupRace() { start({ mode: 'cup', track: cup.round, laps: 3, league: cup.league, wear: setup.wear, ...[{ weather: 'sun', time: 'day' }, { weather: 'sun', time: 'fast' }, { weather: 'rain', time: 'day' }, { weather: 'change', time: 'night' }][cup.round] }); }
   function trialMenu() {
@@ -580,7 +627,7 @@
   }
   function driftMenu() {
     const d = save.drift[TRACKS[setup.track].id] || { best: 0, medals: [] };
-    page(`<h2>Drift</h2><p>Steer into a corner, tap the handbrake (Space, or the Drift button on an iPad) and stay on the gas. Steer more for a wider slide, tap the handbrake again to stop. Long drifts count up to five times. If you hit a wall, you lose the points of that drift.</p>${trackPick(setup.track)}${skyPick()}${myPick()}<table><tr><th>Medal</th><th>Points</th><th>Prize</th></tr>${DRIFT.map((m, i) => `<tr class="${d.medals.includes(i) ? 'me' : ''}"><td>${m[0]}</td><td>${m[1].toLocaleString('en')}</td><td>${d.medals.includes(i) ? 'Won' : cr(m[2])}</td></tr>`).join('')}</table><p>Your record here: ${d.best.toLocaleString('en')} points</p><div class="row"><button class="go" data-a="go">Start</button>${back}</div>`, { ...pickers(driftMenu), go: () => start({ mode: 'drift', track: setup.track, weather: setup.weather, time: setup.time }) });
+    page(`<h2>Drift</h2><p>Steer into a corner, hold the handbrake (Space, or the Drift button on an iPad, which also gives gas) and stay on the gas. Steer more for a wider slide, let go of the handbrake to stop. Long drifts count up to five times. If you hit a wall, you lose the points of that drift.</p>${trackPick(setup.track)}${skyPick()}${myPick()}<table><tr><th>Medal</th><th>Points</th><th>Prize</th></tr>${DRIFT.map((m, i) => `<tr class="${d.medals.includes(i) ? 'me' : ''}"><td>${m[0]}</td><td>${m[1].toLocaleString('en')}</td><td>${d.medals.includes(i) ? 'Won' : cr(m[2])}</td></tr>`).join('')}</table><p>Your record here: ${d.best.toLocaleString('en')} points</p><div class="row"><button class="go" data-a="go">Start</button>${back}</div>`, { ...pickers(driftMenu), go: () => start({ mode: 'drift', track: setup.track, weather: setup.weather, time: setup.time }) });
   }
   function duoMenu() {
     two = true; const cars = k => `<div><h3>Player ${k + 1} (${k ? 'bottom, arrow keys' : 'top, W A S D'})</h3>${carCards(LIST, duo.cars[k], 'car' + k)}</div>${bars(P.spec(carOf(duo.cars[k]), {}, driverOf(duo.drivers[k])))}<div><h3>Driver for player ${k + 1}</h3>${driverCards(duo.drivers[k], 'dr' + k)}</div>`, see = k => show(duo.cars[k], k ? '#3a62b5' : '#d8322a', duo.drivers[k]);

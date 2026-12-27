@@ -218,15 +218,13 @@
     let cs = Math.cos(c.h), sn = Math.sin(c.h), vf = c.vx * cs + c.vz * sn, vl = -c.vx * sn + c.vz * cs;
     const rate = (Math.abs(I.steer) < Math.abs(c.steer) || I.steer * c.steer < 0 ? 7 : 3.6) * dt;
     c.steer += clamp(I.steer - c.steer, -rate, rate);
-    // drifting: handbrake and steering start it, gas keeps it going. The handbrake again, or steering the other way, ends it
-    if (!I.hand) c.block = false; else if (!c.held && c.drift && c.driftT > .25) { c.drift = 0; c.block = true; c.calm = .8; }
-    c.held = !!I.hand; c.calm = Math.max(0, (c.calm || 0) - dt); const hand = I.hand && !c.block;
+    // drifting: only while the handbrake is held. Let go and the car grips again; steer the other way to change sides
+    const hand = I.hand; c.calm = hand ? 0 : Math.max(0, (c.calm || 0) - dt); if (!hand && c.drift) { c.drift = 0; c.calm = .8; }
     const beta = Math.atan2(vl, Math.abs(vf) + .01), sp0 = Math.hypot(c.vx, c.vz);
-    if (!c.drift && hand && Math.abs(c.steer) > .35 && vf > 11 && !c.ai) { c.drift = Math.sign(c.steer); c.driftT = 0; c.lift = 0; }
+    if (!c.drift && hand && Math.abs(c.steer) > .35 && vf > 11 && !c.ai) { c.drift = Math.sign(c.steer); }
     if (c.drift) {
-      c.driftT += dt; c.lift = I.gas || hand ? 0 : c.lift + dt;
       const back = c.steer * c.drift < -.3;
-      if (c.ai || vf < 7 || c.lift > .3 || c.hit > 2.5 || back && Math.abs(beta) < .12) c.drift = 0;
+      if (c.ai || vf < 7 || c.hit > 2.5 || back && Math.abs(beta) < .12) c.drift = 0;
     }
     const D = c.drift, push = D * c.steer, grab = D ? .84 + .14 * push : 1;
     // turning
@@ -239,7 +237,7 @@
     const pm = sp.hp * 640 / sp.mass * (c.fuel > 0 ? 1 : .15); let a = 0, braking = false;
     if (I.gas) a += Math.min(mu * .7, pm / Math.max(Math.abs(vf), 6)) * I.gas;
     if (I.brake) { if (vf > .6) { a -= mu * stopping(sp) * I.brake; braking = true; } else if (vf > -9) a -= 4 * I.brake; }
-    if (hand && Math.abs(vf) > .5) a -= Math.sign(vf) * mu * (D ? .12 : .35);
+    if (hand && Math.abs(vf) > .5) a -= Math.sign(vf) * mu * (D ? 0 : .35);
     a -= sp.hp * 640 / sp.mass / sp.top ** 3 * vf * Math.abs(vf) * (c.draft ? sp.draft : 1) + Math.sign(vf) * Math.min(.25, Math.abs(vf));
     if (!I.gas && !I.brake) a -= vf * .05;
     if (off) a -= vf * .11 * (.55 / sp.off) ** 2 + Math.sign(vf) * Math.min(1, Math.abs(vf));
