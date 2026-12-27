@@ -193,19 +193,19 @@
     const def = TRACKS[o.track], pits = !!o.wear && !o.test && o.laps !== 0 && o.mode !== 'trial' && o.mode !== 'drift' && !o.drift, T = P.buildTrack(def, pits), w = world(T); two = o.mode === 'duo';
     G = { ...o, T, w, time: 0, laps: o.mode === 'trial' || o.mode === 'drift' || o.drift ? 0 : o.laps, flying: o.mode === 'trial', cars: [], views: [], go: false, count: 0, lit: 0, bits: [], acc: 0, fx: effects(w.scene), again: o, drift: o.mode === 'drift' || !!o.drift };
     // weather, time of day, tyres and fuel
-    G.span = G.drift ? DRIFT_TIME : (G.laps || 3) * P.lapEstimate(T, P.spec(carOf(two ? o.cars[0] : save.cur)));
+    G.span = G.drift ? DRIFT_TIME : (G.laps || 3) * P.lapEstimate(T, P.spec(carOf(two ? o.cars[0] : o.lend || save.cur)));
     G.tod = TIMES[o.time || usual(o.track)]; G.rain = G.wet = 0; G.weather = null;
     if (o.weather === 'rain') { G.weather = { from: -99, to: 1e9 }; G.rain = G.wet = 1; } else if (o.weather === 'change') { const f = G.span * (.12 + Math.random() * .25); G.weather = { from: f, to: f + G.span * .42 }; }
     G.wear = !!o.wear && G.laps > 0; G.pits = pits; G.range = G.laps < 3 ? G.laps + 1 : G.laps * .62;
     G.onPit = (c, what) => { if (what === 'done' && c.work.r) repair(c); if (what === 'start' && c.ai && c.me == null) { G.views.forEach(v => { if (!(v.msgT > 0) && !v.car.menu && !v.car.serv) say(v, `<small>${c.name} is in the pit</small>`, 2); }); return; } const v = G.views.find(v => v.car === c); if (v && what === 'done') { say(v, 'Go!<small>' + (c.work.time ? c.work.time.toFixed(1) + ' seconds, ' : '') + jobName(c.work).toLowerCase() + '</small>', 1.8); beep(880, .4); } };
     if (G.weather) { G.drops = makeRain(); w.scene.add(G.drops); }
-    const lent = o.test && carOf(o.test), entries = [], mineToo = { me: 0, id: lent ? lent.id : save.cur, color: lent ? lent.color : mine().color, up: lent ? {} : mine().up, name: 'You', skill: .95, dr: driverOf(save.driver) };
+    const lent = (o.test || o.lend) && carOf(o.test || o.lend), entries = [], mineToo = { me: 0, id: lent ? lent.id : save.cur, color: lent ? lent.color : mine().color, up: lent ? {} : mine().up, name: 'You', skill: .95, dr: driverOf(save.driver) };
     const others = DRIVERS.filter(d => two ? !o.drivers.includes(d.id) : d.id !== save.driver);
     if (o.mode === 'trial' || o.mode === 'drift') entries.push(mineToo);
     else {
       const lg = o.mode === 'duo' ? null : LEAGUES[o.league], n = o.rival ? 0 : o.mode === 'duo' ? (o.ai && !o.drift ? 4 : 0) : 5;
       const avg = two ? Math.max(...o.cars.map(id => LIST.indexOf(carOf(id)))) : 0;
-      for (let i = 0; i < n; i++) { const C = lg ? CARS[lg.cars[i]] : LIST[Math.max(0, avg - i % 3)], s = o.skill || (lg ? lg.skill : [.84, .95]); entries.push({ id: C.id, dr: others[i], color: COLORS[(i * 3 + 1 + o.track) % COLORS.length], up: {}, name: others[i].name, skill: s[1] - (s[1] - s[0]) * i / Math.max(1, n - 1) }); }
+      for (let i = 0; i < n; i++) { const C = o.cars && lg ? carOf(o.cars[i]) : lg ? CARS[lg.cars[i]] : LIST[Math.max(0, avg - i % 3)], s = o.skill || (lg ? lg.skill : [.84, .95]); entries.push({ id: C.id, dr: others[i], color: COLORS[(i * 3 + 1 + o.track) % COLORS.length], up: {}, name: others[i].name, skill: s[1] - (s[1] - s[0]) * i / Math.max(1, n - 1) }); }
       if (o.rival) { const d = rivalOf(o.rival); entries.push({ id: o.rival.car, dr: d, color: d.suit, up: {}, name: d.name, skill: o.rival.skill }); }
       if (two) o.cars.forEach((id, k) => entries.push({ me: k, id, dr: driverOf(o.drivers[k]), color: k ? '#3a62b5' : '#d8322a', up: {}, name: 'Player ' + (k + 1), skill: .95 }));
       else entries.push(mineToo);
@@ -563,7 +563,7 @@
   const title = e => e.rival ? 'Duel with ' + rivalOf(e.rival).name : e.name;
   const goalText = e => e.mode === 'drift' ? `Get ${e.goal.toLocaleString('en')} drift points` : e.mode === 'trial' ? `Win the ${MEDALS[e.goal][0].toLowerCase()} medal in a time trial` : e.rival ? `Beat ${rivalOf(e.rival).name} in the ${carOf(e.rival.car).name}` : e.goal === 1 ? 'Win the race' : `Finish in the first ${e.goal}`;
   const SKY = { rain: 'in the rain', change: 'with changing weather' }, TOD = { sunset: 'at sunset', fast: 'day turns into night', night: 'at night' };
-  const where = e => [TRACKS[e.track].name, e.laps ? e.laps + ' laps' : '', SKY[e.weather], TOD[e.time], e.wear ? 'with tyre wear and fuel' : ''].filter(Boolean).join(', ');
+  const where = e => [TRACKS[e.track].name, e.laps ? e.laps + ' laps' : '', SKY[e.weather], TOD[e.time], e.wear ? 'with tyre wear and fuel' : '', e.lend ? 'you drive the ' + carOf(e.lend).name : ''].filter(Boolean).join(', ');
   // called on the result screen: pays the prize once and says what comes next
   function careerEnd(ok) {
     const { c, e } = G.career, ch = CAREER[c], ev = ch.events[e], first = ok && !isDone(c, e); let html = '';
@@ -573,7 +573,7 @@
         const car = carOf(ch.prize);
         if (save.owned[car.id]) { const m = Math.round(car.price / 2); save.cr += m; html += `<h2>Chapter "${ch.name}" finished!</h2><p class="money">You already have the ${car.name}, so you get ${cr(m)}.</p>`; }
         else { save.owned[car.id] = { up: {}, color: car.color }; html += `<h2>You won a new car!</h2><div class="pick"><div><img src="${pic('car', car.id)}" alt="">${car.name}</div></div><p>It is in your garage now. ${car.text}</p>`; }
-        html += c + 1 < CAREER.length ? `<p>The next chapter is open: ${CAREER[c + 1].name}.</p>` : '<h2>You are the champion of Kerb Kings!</h2>';
+        html += c + 1 < CAREER.length ? `<p>The next chapter is open: ${CAREER[c + 1].name}.</p>` : '<h2>You are the legend of Kerb Kings!</h2>';
       }
       store();
     } else html = `<h3>Career</h3><p>${ok ? 'You did it again! The career prize is only paid once.' : 'Not yet. Your goal: ' + goalText(ev) + '.'}</p>`;
@@ -586,18 +586,18 @@
       ${is ? `<div class="modes">${ch.events.map((e, k) => { const can = canRace(i, k); return `<button data-a="ev:${i}.${k}" ${can ? '' : 'disabled'}>${isDone(i, k) ? '✓ ' : ''}${title(e)}<small>${can ? goalText(e) + '. ' + where(e) : 'Do the other three events first'}</small></button>`; }).join('')}</div>` : ''}
       <div class="row"><img src="${pic('car', car.id)}" alt="" style="width:120px;border-radius:2px"><p>${i < now ? 'You won this car: ' : 'Win this car: '}${car.name}</p></div>`; };
     const order = now < CAREER.length ? [now, ...CAREER.keys()].filter((x, k, l) => l.indexOf(x) === k) : [...CAREER.keys()];
-    page(`<div class="top"><h2>Career</h2><span class="money">${cr(save.cr)}</span></div><p>${now === CAREER.length ? 'You are the champion of Kerb Kings! You can still drive every event again.' : `${won} of ${all} events done. Win all four events of a chapter to get a new car.`}</p>${order.map(part).join('')}<div class="row">${back}</div>`, { home, ev: x => careerEvent(...x.split('.').map(Number)) });
+    page(`<div class="top"><h2>Career</h2><span class="money">${cr(save.cr)}</span></div><p>${now === CAREER.length ? 'You are the legend of Kerb Kings! You can still drive every event again.' : `${won} of ${all} events done. Win all four events of a chapter to get a new car.`}</p>${order.map(part).join('')}<div class="row">${back}</div>`, { home, ev: x => careerEvent(...x.split('.').map(Number)) });
   }
   function careerEvent(c, e) {
     const ev = CAREER[c].events[e], again = () => careerEvent(c, e), r = ev.rival && rivalOf(ev.rival);
-    page(`<h2>${title(ev)}</h2>${r ? `<div class="row"><img src="${pic('driver', r.id)}" alt="" style="width:130px;border-radius:2px"><p style="flex:1">${r.name}: “${ev.say}”</p></div>` : ''}<p>Goal: ${goalText(ev)}.</p><p>${where(ev)}.</p><p class="money">${isDone(c, e) ? 'Done! The prize is already yours.' : 'Prize: ' + cr(ev.pay)}</p>${ev.mode === 'trial' ? `<p>Lap time you need with this car: ${fmt(P.lapEstimate(P.buildTrack(TRACKS[ev.track]), mySpec()) * MEDALS[ev.goal][1])}</p>` : ''}<div class="row"><button class="go" data-a="go">Start</button><button data-a="career">Back</button></div>${myPick()}`,
-      { ...pickers(again), career: careerMenu, go: () => start({ mode: ev.mode, track: ev.track, laps: ev.laps, league: ev.league, skill: ev.skill, weather: ev.weather || 'sun', time: ev.time || '', wear: !!ev.wear, rival: ev.rival, career: { c, e, goal: ev.goal } }) });
+    page(`<h2>${title(ev)}</h2>${r ? `<div class="row"><img src="${pic('driver', r.id)}" alt="" style="width:130px;border-radius:2px"><p style="flex:1">${r.name}: “${ev.say}”</p></div>` : ''}<p>Goal: ${goalText(ev)}.</p><p>${where(ev)}.</p><p class="money">${isDone(c, e) ? 'Done! The prize is already yours.' : 'Prize: ' + cr(ev.pay)}</p>${ev.mode === 'trial' ? `<p>Lap time you need with this car: ${fmt(P.lapEstimate(P.buildTrack(TRACKS[ev.track]), mySpec()) * MEDALS[ev.goal][1])}</p>` : ''}<div class="row"><button class="go" data-a="go">Start</button><button data-a="career">Back</button></div>${ev.lend ? `<div class="row"><img src="${pic('car', ev.lend)}" alt="" style="width:200px;border-radius:2px"><p>You get this car for the event: ${carOf(ev.lend).name}. ${carOf(ev.lend).text}</p></div>` : myPick()}`,
+      { ...pickers(again), career: careerMenu, go: () => start({ mode: ev.mode, track: ev.track, laps: ev.laps, league: ev.league, skill: ev.skill, weather: ev.weather || 'sun', time: ev.time || '', wear: !!ev.wear, rival: ev.rival, cars: ev.cars, lend: ev.lend, career: { c, e, goal: ev.goal } }) });
   }
 
   function home() {
     leave();
     page(`<h1>Kerb Kings</h1><div class="top"><p>${driverOf(save.driver).name} drives the ${carOf(save.cur).name}</p><span class="money">${cr(save.cr)}</span></div>
-      <div class="modes"><button class="go" data-a="career">Career<small>${chapter() < CAREER.length ? `Chapter ${chapter() + 1} of ${CAREER.length}: ${CAREER[chapter()].name}` : "You are the champion!"}</small></button>
+      <div class="modes"><button class="go" data-a="career">Career<small>${chapter() < CAREER.length ? `Chapter ${chapter() + 1} of ${CAREER.length}: ${CAREER[chapter()].name}` : "You are a legend!"}</small></button>
       <button data-a="race">Race<small>One race against five drivers</small></button>
       <button data-a="duo">2 players<small>Split screen on one keyboard, all cars free</small></button>
       <button data-a="cup">Cup<small>Four races, points and a big prize</small></button>

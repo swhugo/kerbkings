@@ -39,7 +39,7 @@
     brakes: { name: 'Brakes', text: 'stop later' }, weight: { name: 'Light parts', text: 'less weight' }
   };
   // the career: chapters with three events in any order, then a duel against the rival for a new car.
-  // goal: place in a race, points in a drift, or the medal in a time trial (2 bronze, 1 silver, 0 gold). skill: easier opponents than the league has
+  // goal: place in a race, points in a drift, or the medal in a time trial (2 bronze, 1 silver, 0 gold). skill: easier opponents than the league has. cars: who is on the grid. lend: everybody drives this event in a borrowed car
   const CAREER = [
     { name: 'Beginner', prize: 'lumen', tip: 'Your first car is fine for this.', events: [
       { name: 'First race', mode: 'race', track: 0, laps: 2, league: 0, goal: 4, pay: 1500 },
@@ -65,7 +65,32 @@
       { name: 'Golden lap', mode: 'trial', track: 2, goal: 0, pay: 12000 },
       { name: 'Master of drift', mode: 'drift', track: 3, goal: 3000, pay: 15000 },
       { name: 'Grand Prix', mode: 'race', track: 0, laps: 8, league: 2, goal: 2, wear: true, weather: 'change', time: 'fast', pay: 30000 },
-      { name: 'The final with Kaya', mode: 'race', track: 1, laps: 5, league: 2, goal: 1, time: 'sunset', pay: 40000, rival: { dr: 'kaya', car: 'orkan', skill: .95 }, say: 'So you made it to the final. Only one of us will be champion.' }] }
+      { name: 'The final with Kaya', mode: 'race', track: 1, laps: 5, league: 2, goal: 1, time: 'sunset', pay: 40000, rival: { dr: 'kaya', car: 'orkan', skill: .95 }, say: 'So you made it to the final. Only one of us will be champion.' }] },
+    { name: 'World tour', prize: 'rosso', tip: 'New tracks with bridges and tunnels. In some events you get a car to drive.', events: [
+      { name: 'The high bridge', mode: 'race', track: 4, laps: 3, league: 2, goal: 2, cars: ['nimbus', 'quarz', 'orkan', 'zirr', 'orkan'], pay: 20000 },
+      { name: 'Bread delivery', mode: 'race', track: 5, laps: 2, league: 0, goal: 1, lend: 'semmel', cars: ['semmel', 'pico', 'semmel', 'pico', 'semmel'], skill: [.7, .82], pay: 15000 },
+      { name: 'Canyon clock', mode: 'trial', track: 6, goal: 1, pay: 15000 },
+      { name: 'Duel with Otto', mode: 'race', track: 5, laps: 3, league: 2, goal: 1, pay: 25000, rival: { dr: 'otto', car: 'nimbus', skill: .92 }, say: 'Champion? Not on my bridge!' }] },
+    { name: 'Supercar club', prize: 'toro', tip: 'The fastest road cars in the world. Watch out on the long straights!', events: [
+      { name: 'Legends of the eighties', mode: 'race', track: 2, laps: 3, league: 2, goal: 2, lend: 'rosso', cars: ['rosso', 'rosso', 'rosso', 'rosso', 'rosso'], skill: [.78, .9], time: 'sunset', pay: 22000 },
+      { name: 'Smoke in the canyon', mode: 'drift', track: 6, goal: 3200, pay: 20000 },
+      { name: 'Tunnel of noise', mode: 'race', track: 6, laps: 3, league: 2, goal: 1, cars: ['kiwi', 'baron', 'quarz', 'toro', 'toro'], skill: [.86, .95], time: 'night', pay: 28000 },
+      { name: 'Duel with Bruno', mode: 'race', track: 6, laps: 3, league: 2, goal: 1, lend: 'toro', pay: 30000, rival: { dr: 'bruno', car: 'toro', skill: .88 }, say: 'Same car, same road. Now we see who can really drive.' }] },
+    { name: 'Storm season', prize: 'quarz', tip: 'Rain, sand and long races. Brake earlier when the road is wet.', events: [
+      { name: 'Sandstorm rally', mode: 'race', track: 1, laps: 3, league: 1, goal: 1, lend: 'skarn', cars: ['skarn', 'moss', 'skarn', 'moss', 'skarn'], skill: [.78, .9], time: 'sunset', pay: 25000 },
+      { name: 'Thunder on the pass', mode: 'race', track: 4, laps: 3, league: 2, goal: 2, cars: ['nimbus', 'kiwi', 'nimbus', 'quarz', 'orkan'], weather: 'rain', pay: 30000 },
+      { name: 'Six laps by the sea', mode: 'race', track: 5, laps: 6, league: 2, goal: 2, cars: ['nimbus', 'kiwi', 'nimbus', 'toro', 'orkan'], wear: true, weather: 'change', pay: 45000 },
+      { name: 'Duel with Nils', mode: 'race', track: 2, laps: 3, league: 2, goal: 1, weather: 'rain', pay: 35000, rival: { dr: 'nils', car: 'nimbus', skill: .94 }, say: 'Remember me? I am not waiting at the finish line this time.' }] },
+    { name: 'All-stars', prize: 'kiwi', tip: 'Everybody here is a winner. You need clean laps without mistakes.', events: [
+      { name: 'Grandpa Grand Prix', mode: 'race', track: 0, laps: 3, league: 1, goal: 1, lend: 'rosa', cars: ['rosa', 'rosa', 'rosa', 'rosa', 'rosa'], skill: [.8, .91], pay: 30000 },
+      { name: 'Golden bridge', mode: 'trial', track: 5, goal: 0, pay: 30000 },
+      { name: 'All-star night', mode: 'race', track: 3, laps: 4, league: 2, goal: 2, cars: ['pfeil', 'nimbus', 'pfeil', 'nimbus', 'kiwi'], skill: [.84, .94], pay: 45000 },
+      { name: 'Duel with Juno', mode: 'race', track: 4, laps: 3, league: 2, goal: 1, lend: 'kiwi', pay: 45000, rival: { dr: 'juno', car: 'kiwi', skill: .9 }, say: 'You were lucky last time. Let us try it in a real car!' }] },
+    { name: 'Legend', prize: 'baron', tip: 'The last chapter. Win here and nobody will ever forget your name.', events: [
+      { name: 'King of drift', mode: 'drift', track: 5, goal: 3700, pay: 40000 },
+      { name: 'Sixteen cylinders', mode: 'race', track: 1, laps: 4, league: 2, goal: 1, lend: 'baron', cars: ['baron', 'quarz', 'baron', 'quarz', 'toro'], skill: [.82, .92], pay: 50000 },
+      { name: 'The longest race', mode: 'race', track: 4, laps: 10, league: 2, goal: 2, cars: ['pfeil', 'nimbus', 'pfeil', 'kiwi', 'nimbus'], skill: [.84, .94], wear: true, weather: 'change', time: 'fast', pay: 80000 },
+      { name: 'The last duel with Kaya', mode: 'race', track: 6, laps: 5, league: 2, goal: 1, lend: 'pfeil', time: 'sunset', pay: 100000, rival: { dr: 'kaya', car: 'pfeil', skill: .92 }, say: 'I trained the whole year for this. Show me what a legend can do.' }] }
   ];
   const upgradePrice = (car, level) => Math.round((900 + car.price * .09) * (level + 1) / 100) * 100;
 
