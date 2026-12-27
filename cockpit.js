@@ -98,6 +98,7 @@ const Cockpit = (() => {
     royal: { top: '#16305c', side: '#1b3a70', hood: { w: .5, h: .185, e: 2.4, col: '#16305c' }, bg: '#08090b', gauges: [V(384, 176, 158, 500, 50, { ring: '#c3c8cc', digit: 'gear', fs: .15 }), R(128, 190, 96, 7, { bg: '#0a1220' }), F(642, 190, 90, { bg: '#0a1220' })], wheel: { flat: 1, rim: '#17305a', spokes: [.05, PI - .05, -PI / 2], spoke: '#c3c8cc', wide: 1, hub: 'shoe', emblem: ['#17191c', '#d8dce0', 'B'] }, spine: 1,
       dash(p, c) { p.rect(c, -.45, 3, .3, '#1b3a70', 0); p.stitch(-.4, c + .8, -.355, '#c9d6ea'); p.metal(-.3, -.385, .11, .034, .015); p.rect(-.3, -.385, .1, .024, '#0a0b0d', .01); p.metal(c + .5, -.385, .3, .034, .015); p.rect(c + .5, -.385, .29, .024, '#0a0b0d', .01); p.stitch(c + .15, c + .8, -.44, '#c9d6ea'); p.text('Baron', c + .5, -.47, .03, '#c3c8cc', 'italic'); } }
   };
+  PLAN.amy = PLAN.nicolai = PLAN.formula;
   const SUV = [V(180, 176, 135, 260, 40), R(588, 176, 135, 7)], BULL = R(384, 176, 150, 9, { ring: '#c9281e', fs: .17 }), DROP = R(384, 176, 150, 9, { ring: '#ff8a1c', fs: .17 });
 
   function screenTex(kind) { // the big screens in the middle
@@ -163,6 +164,7 @@ const Cockpit = (() => {
       ['#c9962c', '#d8322a', '#2f7bd8', '#35a65a'].forEach((c, i) => { const x = 180 + i * 136, y = 368; dot(bg, x, y, 52, '#0a0b0d'); for (let j = 0; j < 9; j++) { const a = 2.4 + j * .59; text(bg, j + 1, x + Math.cos(a) * 43, y + Math.sin(a) * 43, 14, '#c9ced4'); } dot(bg, x, y, 30, c); bg.save(); bg.translate(x, y); bg.rotate(i - 1); bg.fillStyle = '#0005'; bg.fillRect(-8, -30, 16, 60); bg.fillStyle = '#fff'; bg.fillRect(-2, -28, 4, 18); bg.restore(); text(bg, ['STEER', 'ENGINE', 'BOOST', 'DIFF'][i], x, 442, 18, '#d9f23a'); });
     }
     const glow = C.screen || C.plate, dm = glow ? new THREE.MeshBasicMaterial({ map: tex, color: C.plate ? '#b8b8b8' : '#e0e0e0' }) : new THREE.MeshStandardMaterial({ map: tex, emissive: '#fff', emissiveMap: tex, emissiveIntensity: C.oval ? .12 : .4, roughness: .5, transparent: !!(C.oval || C.round) });
+    if (S.fan) { const s = part(new THREE.PlaneGeometry(.3, .0375), new THREE.MeshStandardMaterial({ map: Looks.sign(shape, 'back'), transparent: true, roughness: .5 }), cx, -.262, -.8, g); s.rotation.x = -.25; }
     const tilt = new THREE.Group(), wheel = new THREE.Group(); tilt.position.set(0, C.mono ? -.3 : -.315, -.5); tilt.rotation.x = wh.tilt || -.3; tilt.add(wheel); g.add(tilt); let grip = .195;
     if (!C.plate) { const s = part(new THREE.PlaneGeometry(C.square ? ph : pw, ph), dm, 0, C.oval ? -.262 : C.panel ? -.247 : -.254, C.oval ? -.683 : -.694, g); s.rotation.x = -.08; if (C.oval) { part(new THREE.TorusGeometry(1, .02, 8, 48), chrome, 0, -.262, -.684, g).scale.set(pw / 2, ph / 2, .3); part(new THREE.SphereGeometry(1, 30, 12), paint, 0, -.27, -.76, g).scale.set(.235, .092, .072); } }
     if (plate) { // race wheel: a flat plate with two handles
@@ -195,6 +197,6 @@ const Cockpit = (() => {
       if (C.plate) racing(q, 174, 44, 420, 228, D); else if (C.draw) C.draw(q, D); else for (const f of C.gauges) needle(q, f, D); tex.needsUpdate = true;
     } };
   }
-  const shelf = shape => { const t = PLAN[shape].top; return shape === 'formula' || t === 'carbon' ? carbon() : mat(t === 'paint' ? '#17181a' : t, .95); }; // between the dashboard and the bonnet
+  const shelf = shape => { const t = PLAN[shape].top; return PLAN[shape].mono && shape !== 'proto' || t === 'carbon' ? carbon() : mat(t === 'paint' ? '#17181a' : t, .95); }; // between the dashboard and the bonnet
   return { build, shelf, PLAN };
 })();

@@ -18,6 +18,8 @@ const Looks = (() => {
     rally: { rim: 'race', rimCol: 'gold', bump: 'art', lamps: [[.63, .6, .32, .15, 0, .12]], tails: [[.8, .62, .3, .14]], air: [[.62, 0, .52, .1], [.38, 0, 1.1, .13]], pipes: [.3, [.55]], door: [.6, -.42], stripes: false, scoop2: true, pod: true, flaps: true },
     hyper: { rim: 'race', rimCol: 'dark', caliper: '#ff6a1c', bump: 'art', lamps: [[.465, .62, .36, .07, 0, .25]], tails: [[.7, .6, .44, .045]], air: [[.262, .5, .52, .11, .12]], pipes: [.5, [.0]], roofCol: 'black', bar: false, wing2: true },
     formula: { rim: 'race', rimCol: 'dark', ring: '#e33527', bump: 'none' },
+    amy: { rim: 'race', rimCol: 'dark', ring: '#19e0d0', bump: 'none', fan: { name: 'AMY', main: '#19e0d0', second: '#ffffff' } },
+    nicolai: { rim: 'race', rimCol: 'dark', ring: '#ffffff', bump: 'none', fan: { name: 'NICOLAI', main: '#14224f', second: '#ffffff' } },
     poster: { rim: 'five', bump: 'art', lamps: [], tails: [[.7, .78, .155, .155, 1], [.7, .59, .155, .155, 1]], air: [[.3, 0, .86, .085], [.3, .68, .2, .08]], door: [.52, -.5], aero: true },
     bull: { rim: 'race', rimCol: 'dark', caliper: '#d8201c', bump: 'art', lamps: [], tails: [], air: [[.285, .5, .58, .12, .08]], door: [.62, -.5], aero: true, roofCol: 'paint' },
     drop: { rim: 'race', rimCol: 'dark', caliper: '#e9c412', bump: 'art', lamps: [[.605, .66, .34, .085, 0, .3]], tails: [], air: [[.25, .4, .58, .1, .05]], pipes: [.62, [0]], roofCol: 'black', wing2: true, door: [.5, -.45] },
@@ -87,8 +89,24 @@ const Looks = (() => {
       f(p) { for (const z of [.6, -.6]) p.grille(z, .3, .5, .13, 4); p.rect(D, 0, .15, 1.9, .06); }, r(p) { p.rect(D, 0, .6, 2.1, 1.1); p.rect('#050506', 0, .52, 1.5, .22); plate(p, .52); p.text('BARON', 0, .645, .06, '#d9dde0', .5); } }; },
     formula(c, n) { return {
       s(p) { p.poly(INK, [[.7, .05], [-.2, .62], [-2.4, .8], [-2.4, .05]]); p.text('PFEIL', -.62, .36, .2, WHITE, .95); p.poly('#ffd21c', [[2.4, .1], [2.4, .32], [1.7, .5], [1.5, .1]]); p.number(n, 1.35, .32, .09); p.text('NITRO+', -1.75, .5, .1, '#ffd21c', .45); },
-      t(p) { p.rect('#ffd21c', 2.05, 0, .8, .6); p.number(n, 1.35, 0, .12); p.rect(INK, -1.4, 0, 1.6, 1.2); }, f(p) { p.rect('#ffd21c', 0, .3, .6, .6); } }; }
+      t(p) { p.rect('#ffd21c', 2.05, 0, .8, .6); p.number(n, 1.35, 0, .12); p.rect(INK, -1.4, 0, 1.6, 1.2); }, f(p) { p.rect('#ffd21c', 0, .3, .6, .6); } }; },
+    amy(c, n) { const T = EXTRA.amy.fan.main; return {
+      s(p) { p.poly(T, [[2.4, .05], [2.4, .34], [1.75, .5], [1.35, .05]]); p.poly(WHITE, [[1.75, .5], [1.35, .05], [1.25, .05], [1.65, .52]]); p.poly(T, [[-1.0, .9], [-1.5, .9], [-2.4, .3], [-2.4, .05], [-1.9, .05]]); p.poly(WHITE, [[-.9, .9], [-1.0, .9], [-1.9, .05], [-1.8, .05]]); p.text('MOONBOLT', .78, .3, .09, WHITE, .5); },
+      t(p) { p.poly(T, [[2.4, .5], [2.4, -.5], [1.75, 0]]); p.number(n, 1.4, 0, .13); p.rect(WHITE, .8, 0, .7, .05); p.poly(T, [[-.9, .3], [-.9, -.3], [-2.4, -.5], [-2.4, .5]]); }, f(p) { p.rect(T, 0, .3, .6, .6); } }; },
+    nicolai(c, n) { const D = EXTRA.nicolai.fan.main; return {
+      s(p) { p.poly(D, [[2.4, .05], [2.4, .22], [.6, .34], [-.4, .7], [-2.4, .9], [-2.4, .05]]); p.poly(WHITE, [[2.4, .22], [.6, .34], [-.4, .7], [-.4, .75], [.6, .39], [2.4, .27]]); p.text('V-MAX', .85, .2, .09, WHITE, .4); },
+      t(p) { for (let i = 0; i < 4; i++) for (let j = 0; j < 8; j++) p.rect((i + j) % 2 ? D : WHITE, 2.3 - i * .1, (j - 3.5) * .1, .1, .1); p.number(n, 1.55, 0, .13); p.rect(D, .9, 0, .8, .14); p.rect(D, -1.5, 0, 1.7, 1.2); }, f(p) { p.rect(D, 0, .3, .6, .6); } }; }
   };
+  // stickers with the name of the friend. side: next to the driver, end: side of the rear wing, back: rear of the wing
+  const signs = {};
+  function sign(shape, kind) {
+    const key = shape + kind; if (signs[key]) return signs[key]; const F = EXTRA[shape].fan, [W, H] = { side: [1024, 256], end: [336, 208], back: [1024, 128] }[kind], c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    const word = (t, x, y, h, max, line) => { g.font = `italic 900 ${h}px "Arial Black", Bahnschrift, Arial`; if (line) { g.strokeStyle = INK; g.lineWidth = h * .14; g.strokeText(t, x, y, max); } g.fillStyle = WHITE; g.fillText(t, x, y, max); };
+    if (kind === 'side') { if (shape === 'amy') { g.fillStyle = F.main; for (const [a, b] of [[70, 130], [760, 50], [840, 24]]) { g.beginPath(); g.moveTo(a + 60, 20); g.lineTo(a + 60 + b, 20); g.lineTo(a + b, 236); g.lineTo(a, 236); g.fill(); } } else for (let i = 0; i < 5; i++) for (let j = 0; j < 6; j++) if ((i + j) % 2) { g.fillStyle = F.main; g.globalAlpha = 1 - i * .16; g.fillRect(30 + i * 36, 20 + j * 36, 36, 36); g.fillRect(958 - i * 36, 20 + j * 36, 36, 36); g.globalAlpha = 1; } word(F.name, 512, 134, shape === 'amy' ? 220 : 170, 860, true); }
+    else if (kind === 'end') { g.fillStyle = F.main; g.fillRect(0, 0, W, H); word(F.name, W / 2, H / 2, 96, W - 40, true); }
+    else word(F.name, W / 2, H / 2 + 4, 116, W - 120, true);
+    const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; return signs[key] = t;
+  }
   const store = new Map();
   function art(shape, S, color, n) {
     const key = shape + color + n; if (store.has(key)) { const a = store.get(key); store.delete(key); store.set(key, a); return a; }
@@ -106,5 +124,5 @@ const Looks = (() => {
     if (store.size > 10) { const [k, old] = store.entries().next().value; store.delete(k); old.tex.dispose(); } return a;
   }
   const lerp = (st, x) => { let i = 0; while (i < st.length - 2 && st[i + 1][0] < x) i++; const a = st[i], b = st[i + 1]; return a[3] + (b[3] - a[3]) * (x - a[0]) / (b[0] - a[0]); };
-  return { EXTRA, art };
+  return { EXTRA, art, sign };
 })();

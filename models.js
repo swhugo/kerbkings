@@ -39,6 +39,7 @@ const Models = (() => {
     royal: { eye: [-.2, 1.05, -.33], round: 3.3, r: .38, ax: [1.36, -1.36], w: 1, b: [[-2.2,.84,.34,.84],[-2.1,.97,.2,.97],[-1.4,1.03,.13,1.03],[-.1,.95,.11,.86],[1.32,1.06,.11,.95],[1.78,1.02,.12,.85],[2.1,.86,.15,.69],[2.27,.62,.18,.57]],
       c: [[-1.95,.34,1.0],[-1.1,.58,1.17],[-.3,.66,1.22],[.2,.65,1.17],[1.1,.6,.86]], roof: [-1.6, .08], lamp: .62, tail: .74 }
   };
+  for (const k of ['amy', 'nicolai']) SHAPES[k] = { ...SHAPES.formula }; // the friends' cars: a formula car with its own paint and side pods
   for (const k in SHAPES) Object.assign(SHAPES[k], Looks.EXTRA[k]);
   const lerpS = (st, x) => { // smooth value between stations
     let i = 0; while (i < st.length - 2 && st[i + 1][0] < x) i++;
@@ -305,9 +306,14 @@ const Models = (() => {
     if (S.mono) { // halo, air box, side pods, wings and suspension of the formula car
       const halo = add(new THREE.TorusGeometry(.33, .028, 8, 24, Math.PI), M.dark, -.3, .93, 0, cabin); halo.rotation.set(-Math.PI / 2, 0, -Math.PI / 2, 'XYZ'); halo.scale.set(.9, 1.35, 1); pole([.14, .93, 0], [.36, .56, 0], .025, M.dark, cabin); for (const z of [.3, -.3]) pole([-.3, .93, z], [-.72, .74, z], .028, M.dark, cabin);
       const air = add(new THREE.SphereGeometry(.5, 16, 12), paint, -1.15, .8, 0); air.scale.set(1.5, .56, .34); const hole = add(new THREE.CylinderGeometry(.1, .1, .05, 16), M.black, -.5, .99, 0); hole.rotation.z = Math.PI / 2; box(.7, .3, .02, paint, -1.75, .84, 0);
-      for (const s of [1, -1]) { const pod = add(new THREE.SphereGeometry(.5, 18, 12), M.dark, -.55, .33, s * .5); pod.scale.set(1.9, .44, .52); box(.05, .2, .3, M.black, .33, .36, s * .5);
+      for (const s of [1, -1]) { if (S.fan) { const e = new THREE.Shape(); e.moveTo(.34, .15); e.lineTo(.36, .44); e.quadraticCurveTo(.34, .53, .2, .53); e.lineTo(-.5, .5); e.quadraticCurveTo(-.95, .46, -1.06, .3); e.lineTo(-1.06, .15); e.closePath(); add(new THREE.ExtrudeGeometry(e, { depth: .3, bevelEnabled: true, bevelSize: .03, bevelThickness: .04, bevelSegments: 4, curveSegments: 10 }), paint, 0, 0, s > 0 ? .42 : -.72); } else { const pod = add(new THREE.SphereGeometry(.5, 18, 12), M.dark, -.55, .33, s * .5); pod.scale.set(1.9, .44, .52); } box(.05, .2, .3, M.black, .33, .36, s * .5);
         for (const x of S.ax) { pole([x + .22, .42, s * .15], [x, .44, s * .8], .017, M.dark); pole([x - .22, .42, s * .15], [x, .44, s * .8], .017, M.dark); pole([x + .18, .2, s * .15], [x, .22, s * .8], .017, M.dark); } }
       box(3, .03, 1.35, M.black, -.45, .07, 0); const F = piece('front'); for (const [x, y, d] of [[2.05, .21, .16], [1.94, .27, .14]]) for (const s of [1, -1]) { const w = add(fine ? Pico.foil(d * 1.2, .66, .16) : new THREE.BoxGeometry(d, .018, .64), paint, x, y, s * .5, F); w.rotation.z = -.22; } if (!fine) { const W = piece('wing'); const u = add(new THREE.BoxGeometry(.2, .03, 1.5), paint, x0 + .02, S.wing[0] + .1, 0, W); u.rotation.z = -.35; }
+      if (S.fan && !ghost) { // the name: on both sides, and on the back of the wing where the others see it
+        const sign = (kind, w, h, x, y, z, turn, to) => { const d = add(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: Looks.sign(shape, kind), transparent: true, roughness: .4, polygonOffset: true, polygonOffsetFactor: -4 }), x, y, z, to); d.rotation.y = turn; d.castShadow = false; return d; };
+        for (const s of [1, -1]) { sign('side', 1.36, .34, -.35, .335, s * .766, s > 0 ? 0 : Math.PI); sign('end', .42, .26, x0 + .14, S.wing[0] - .06, s * .775, s > 0 ? 0 : Math.PI, piece('wing')); }
+        const b = add(new THREE.BoxGeometry(.02, .2, 1.49), paint, x0 - .1, S.wing[0] + .12, 0, piece('wing')); b.rotation.z = -.2; const t = sign('back', 1.44, .18, x0 - .113, S.wing[0] + .118, 0, 0, piece('wing')); t.rotation.set(0, -Math.PI / 2, 0); t.rotateX(-.2);
+      }
     }
     // the supercars. sz: how far out the side of the car is at that place
     const sz = (x, y) => { const q = lerpS(S.b, x); if (y < q[3] - .02) { let z = q[1]; for (let i = 0; i < 90 && !inside(x, y, z); i++) z -= .01; return z; } const [, w, a, b] = lerpS(cab, x); return w * Math.max(.05, 1 - Math.min(1, Math.abs((y - (a + b) / 2) / ((b - a) / 2))) ** 3.6) ** (1 / 3.6); };

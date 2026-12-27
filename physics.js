@@ -21,7 +21,10 @@
     { id: 'rosso', name: 'Rosso 40', shape: 'poster', color: '#d3161c', hp: 485, mass: 1100, grip: 1.3, brake: 1.06, top: 324, price: 46000, text: 'A legend from the eighties. Very light, with a huge square wing.' },
     { id: 'toro', name: 'Toro V12', shape: 'bull', color: '#f08a12', hp: 770, mass: 1575, grip: 1.4, brake: 1.12, top: 350, price: 72000, text: 'Flat, sharp and loud. It looks fast when it is parked.' },
     { id: 'kiwi', name: 'Kiwi One', shape: 'drop', color: '#e9c412', hp: 905, mass: 1400, grip: 1.47, brake: 1.18, top: 350, price: 98000, text: 'Shaped by the wind like a drop of water. Loves corners.' },
-    { id: 'baron', name: 'Baron 16', shape: 'royal', color: '#1f6fd0', hp: 1480, mass: 1950, grip: 1.42, brake: 1.16, top: 420, price: 140000, text: 'Sixteen cylinders and the highest top speed of all.' }
+    { id: 'baron', name: 'Baron 16', shape: 'royal', color: '#1f6fd0', hp: 1480, mass: 1950, grip: 1.42, brake: 1.16, top: 420, price: 140000, text: 'Sixteen cylinders and the highest top speed of all.' },
+    // made for friends. Nobody sees these cars until the code is typed in, "own" is the scrambled code. They drive exactly like the Pfeil Mono
+    { id: 'amy', name: 'Amy GP', shape: 'amy', color: '#6d2fd4', hp: 780, mass: 730, grip: 1.8, brake: 1.25, top: 335, price: 160000, own: '104lo30t68i', text: 'Made for Amy. There is no other car like this one.' },
+    { id: 'nicolai', name: 'Nicolai GP', shape: 'nicolai', color: '#ff6a13', hp: 780, mass: 730, grip: 1.8, brake: 1.25, top: 335, price: 160000, own: '10oimfw5xu5', text: 'Made for Nicolai. There is no other car like this one.' }
   ];
   // every driver is a little better at one thing
   const DRIVERS = [
@@ -122,7 +125,16 @@
     { id: 'pearl', name: 'Pearl Bridge', theme: 'coast', hw: 7.5, hill: 9, rise: 10, text: 'Fly over the sea on a very long bridge', bridge: [[260,300],[-210,300]], tunnel: [[-500,50],[-500,-95]],
       pts: [[0,0],[200,0],[330,15],[415,75],[435,170],[385,260],[270,300],[130,300],[0,300],[-130,300],[-250,300],[-370,290],[-465,230],[-498,140],[-500,60],[-500,-20],[-500,-110],[-455,-205],[-355,-225],[-285,-160],[-240,-65],[-165,-10],[-70,0]] },
     { id: 'canyon', name: 'Canyon Run', theme: 'desert', hw: 7.5, hill: 8, text: 'Over the deep canyon and into the rock', bridge: [[480,145],[480,325]], tunnel: [[-480,345],[-480,150]],
-      pts: [[0,0],[250,0],[390,15],[470,80],[480,170],[480,250],[480,340],[435,440],[330,485],[225,440],[185,340],[105,265],[5,290],[-35,390],[-120,470],[-250,490],[-380,485],[-465,425],[-480,330],[-480,240],[-480,140],[-440,45],[-330,5],[-180,0]] }
+      pts: [[0,0],[250,0],[390,15],[470,80],[480,170],[480,250],[480,340],[435,440],[330,485],[225,440],[185,340],[105,265],[5,290],[-35,390],[-120,470],[-250,490],[-380,485],[-465,425],[-480,330],[-480,240],[-480,140],[-440,45],[-330,5],[-180,0]] },
+    // tracks with a price have to be bought first. The career only uses the free ones above, so new tracks go to the end
+    { id: 'oval', name: 'Thunder Oval', theme: 'desert', hw: 9, hill: 2, price: 5000, text: 'Very wide, flat out all the way round',
+      pts: [[0,0],[200,0],[380,0],[510,45],[570,150],[510,260],[380,300],[190,280],[0,260],[-190,240],[-380,215],[-485,180],[-525,108],[-485,35],[-380,0],[-200,0]] },
+    { id: 'crown', name: 'Crown City', theme: 'city', hw: 7, hill: 0, price: 12000, text: 'A Grand Prix through the streets, with tight corners',
+      pts: [[0,0],[180,0],[330,0],[420,30],[430,110],[350,140],[250,130],[200,185],[260,245],[370,260],[420,330],[370,410],[250,420],[170,360],[90,330],[10,380],[-70,440],[-180,420],[-220,330],[-160,250],[-60,220],[-40,150],[-110,110],[-230,130],[-330,180],[-430,150],[-450,60],[-380,10],[-200,0]] },
+    { id: 'cliffs', name: 'Sunset Cliffs', theme: 'coast', hw: 7, hill: 13, price: 18000, text: 'Long and hilly, with a tunnel through the rock', tunnel: [[110,-570],[-150,-560]],
+      pts: [[0,0],[200,0],[350,-10],[470,-60],[520,-160],[470,-260],[360,-280],[270,-220],[180,-170],[100,-230],[120,-330],[220,-390],[300,-470],[240,-560],[110,-570],[-20,-560],[-150,-560],[-270,-530],[-330,-440],[-270,-350],[-170,-300],[-150,-210],[-240,-150],[-360,-170],[-460,-110],[-440,-20],[-330,0],[-160,0]] },
+    { id: 'grandprix', name: 'Royal Grand Prix', theme: 'alps', hw: 8, hill: 7, price: 30000, text: 'The longest track, made for racing cars',
+      pts: [[0,0],[250,0],[400,-20],[440,-100],[370,-160],[330,-230],[400,-300],[510,-350],[540,-460],[450,-540],[320,-520],[230,-440],[140,-400],[50,-450],[-50,-520],[-170,-530],[-230,-450],[-170,-370],[-60,-320],[-50,-230],[-140,-180],[-250,-220],[-350,-300],[-460,-280],[-500,-170],[-450,-50],[-330,-5],[-160,0]] }
   ];
 
   const cache = {};
@@ -440,6 +452,7 @@
       for (const o of R.cars) if (o !== c) { const g = o.prog - c.prog; if (g > 4 && g < 28 && Math.abs(o.lat - c.lat) < 1.8 && c.speed > 25) c.draft = true; }
     }
     for (const c of R.cars) {
+      if (c.net) { R.follow(c, dt); continue; } // a friend drives this car on another computer
       const lap = c.lap; if (upkeep(R, c, dt)) continue; stepCar(R.T, c, dt);
       if (c.lap > lap && c.lap > (c.top || 0)) { // crossed the line for a new lap
         c.top = c.lap; const t = R.time - c.lapStart; c.lapStart = R.time;
