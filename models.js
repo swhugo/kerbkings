@@ -222,7 +222,7 @@ const Models = (() => {
     const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setIndex(idx); q.computeVertexNormals(); return q;
   }
   const tyreGeo = r => new THREE.LatheGeometry([[r * .66, -.112], [r * .9, -.126], [r * .975, -.115], [r, -.088], [r, .088], [r * .975, .115], [r * .9, .126], [r * .66, .112]].map(([a, b]) => new THREE.Vector2(a, b)), 30);
-  function car(shape, color, number, ghost, driver) {
+  function car(shape, color, number, ghost, driver, tune = {}) { // tune: what was bought in the tuning garage
     const S = SHAPES[shape], g = new THREE.Group(), body = new THREE.Group(), cabin = new THREE.Group(); g.add(body); body.add(cabin); // cabin: everything that is hidden in the cockpit view
     const paint = ghost ? std(color) : scratchy(gloss(color)), parts = {}, piece = k => { if (!parts[k]) { parts[k] = new THREE.Group(); body.add(parts[k]); } return parts[k]; };
     const add = (geo, mat, x = 0, y = 0, z = 0, to = body) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = !ghost; to.add(m); return m; };
@@ -258,7 +258,7 @@ const Models = (() => {
     }
     let drv = null; if (driver) { const h = helmet(driver); h.position.set(...S.eye); for (const m of [...h.children]) { m.position.add(h.position); cabin.add(m); } drv = Human.seated(driver); drv.position.set(...S.eye); if (S.seat2) drv.position.y += 0; cabin.add(drv); }
     if (fine && !S.mono && shape !== 'classic') { const y = S.eye[1] - (pico ? 0 : S.open ? .13 : .07); Pico.seat(add, [S.eye[0], y, S.eye[2]], cabin); if (Math.abs(S.eye[2]) > .1 && !S.panel) Pico.seat(add, [S.eye[0], y, -S.eye[2]], cabin); }
-    if (S.stripes) add(stripes(S, .95), M.white);
+    if (S.stripes || tune.stripe) add(stripes(S, .95), tune.stripe ? flat(tune.stripe) : M.white);
     if (S.scoop) box(.6, .12, .5, M.black, 1.15, 1.04, 0);
     if (S.lip) add(new THREE.BoxGeometry(.24, .035, 1.4), paint, x0 + .16, lerpS(S.b, x0 + .16)[3] + .05, 0, piece('wing'));
     if (!S.mono) { // bumpers and mirrors
@@ -336,7 +336,7 @@ const Models = (() => {
     S.ax.forEach((x, i) => { for (const z of [1, -1]) {
       const w = S.track ? S.track + .1 : lerpS(S.b, x)[1]; if (!S.track) { if (fine) { const t = add(Pico.tub(S.r + .052, pico ? .34 : .245), Pico.inner, x, S.r + .015, z * (w - (pico ? .335 : .24))); if (z < 0) t.rotation.y = Math.PI; } else add(new THREE.CylinderGeometry(S.r + .045, S.r + .045, .1, 28), M.black, x, S.r + .02, z * (w - .043)).rotation.x = Math.PI / 2; if (!fine || pico || S.cladding) add(new THREE.TorusGeometry(S.r + (fine && !pico ? .05 : .055), fine && !pico ? (S.cladding ? .036 : .013) : .03, 8, fine ? 40 : 26, Math.PI), S.cladding ? M.black : S.hatch && !cup ? paint : S.hatch ? (i ? paint : M.black) : shape === 'royal' && i && !ghost ? M.dark : paint, x, S.r + .012, z * (w + (fine && !pico && !S.cladding ? (shape === 'rally' || shape === 'gt' ? .036 : .018) : .002))); }
       const turn = new THREE.Group(), spin = new THREE.Group(); turn.position.set(x, S.r, z * (w - .1)); turn.add(spin); g.add(turn); if (S.mono) turn.scale.z = i ? 1.5 : 1.22; // fat tyres, wider at the back
-      if (fine) { Pico.wheel({ r: S.r, spin, turn, side: z, add, ...(pico ? {} : { rim: S.rim, col: S.rimCol, caliper: S.caliper, ring: S.ring && flat(S.ring), plain: !(S.wing || S.mono) }) }); wheels.push({ turn, spin, front: i === 0 }); continue; }
+      if (fine) { Pico.wheel({ r: S.r, spin, turn, side: z, add, own: tune.rim && Tune.rim(tune.rim), ...(pico ? {} : { rim: S.rim, col: S.rimCol, caliper: S.caliper, ring: S.ring && flat(S.ring), plain: !(S.wing || S.mono) }) }); wheels.push({ turn, spin, front: i === 0 }); continue; }
       add(tyre, M.rubber, 0, 0, 0, spin).rotation.x = Math.PI / 2; add(new THREE.CylinderGeometry(R, R, .2, 24), M.black, 0, 0, 0, spin).rotation.x = Math.PI / 2;
       for (const e of [.122, -.122]) add(new THREE.TorusGeometry(R, .018, 7, 28), rimM, 0, 0, e, spin); add(new THREE.CylinderGeometry(.055, .055, .27, 14), rimM, 0, 0, 0, spin).rotation.x = Math.PI / 2;
       if (S.ring) for (const e of [.128, -.128]) add(new THREE.TorusGeometry(S.r * .84, .012, 5, 28), flat(S.ring), 0, 0, e, spin);
@@ -352,10 +352,11 @@ const Models = (() => {
       wheels.push({ turn, spin, front: i === 0 });
     } });
     if (!ghost) g.add(Pico.under(x1));
+    if (tune.wing && !S.mono) { if (parts.wing) parts.wing.clear(); const x = x0 + .24, y = lerpS(S.b, x)[3], c = S.c && !S.open && S.c[0][0] < x + .2 ? Math.max(...[-.1, 0, .1, .2].map(d => lerpS(S.c, Math.max(x + d, S.c[0][0]))[2])) : 0; Tune.wing(add, piece('wing'), x0, Math.max(y, c) - .02, lerpS(S.b, x)[1], tune.wing, paint, M.dark); }
     merge(body); merge(cabin); Object.values(parts).forEach(merge); wheels.forEach(w => merge(w.spin));
     if (ghost) g.traverse(o => { if (o.isMesh) o.material = Models.ghostMat; });
     const skin = [...body.children, ...cabin.children].filter(m => m.isMesh && !Object.values(cols).includes(m.material) && m.material !== Human.shell && m.material !== visor);
-    g.userData = { parts, skin, body, cabin, eye: S.eye, wheels, drive: drv && drv.userData.turn, paint, tailM, lampM, r: S.r, len: x1 };
+    g.userData = { parts, skin, body, cabin, eye: S.eye, wheels, drive: drv && drv.userData.turn, paint, tailM, lampM, r: S.r, len: x1, back: x0 }; if (tune.glow || tune.fire) Tune.extras(g, tune, x1, lerpS(S.b, 0)[1]);
     return g;
   }
   // natural surfaces: the colour changes from place to place, close up you see the grain

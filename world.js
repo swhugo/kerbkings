@@ -76,6 +76,7 @@ const World = (() => {
     for (const [a, b] of T.def.ice || []) W.add(ribbon(T, () => [-T.hw + .7, .02], () => [T.hw - .7, .02], { only: [Math.round(a * T.n), Math.round(b * T.n)], mat: std('#9cc4dc', .07, .1, { transparent: true, opacity: .62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) })); // blue ice
     const PIT = P.PIT, pit = i => T.pit && i * T.ds > PIT.e - 6 && i * T.ds < PIT.x, DECK = '#74777d';
     // steel rail on posts, and boards with adverts behind it here and there
+    const PK = !!T.park, within = (x, z) => PK && Math.hypot(Math.max(0, Math.abs(x) - Stunt.A), z) < Stunt.R - 9; // inside of the stunt park
     const fence = (s, wall) => {
       const town = id === 'city', up = town ? .95 : 0;
       if (town) { const t = Real.tex.concrete.clone(); t.needsUpdate = true; t.repeat.set(.3, 4.7); const cm = std('#d8d4cc', .9, 0, { map: t, side: THREE.DoubleSide }); for (const [a, b] of [[[-.32, 0], [-.3, .1]], [[-.3, .1], [-.12, .4]], [[-.12, .4], [-.08, .95]], [[-.08, .95], [.12, .95]], [[.12, .95], [.2, 0]]]) { const m = ribbon(T, p => [s * (wall(p) + a[0]), a[1]], p => [s * (wall(p) + b[0]), b[1]], { side: true, mat: cm }); m.castShadow = true; W.add(m); }
@@ -90,6 +91,7 @@ const World = (() => {
     if (!PL) for (const s of [1, -1]) {
       const wall = p => s > 0 ? p.wr : p.wl, order = (a, b, o) => s > 0 ? ribbon(T, a, b, o) : ribbon(T, b, a, o);
       W.add(order(() => [s * T.hw, 0], () => [s * (T.hw + 1.2), .03], { ground: 'grass', real: R && 'kerb', color: (i, p) => p.br || p.tn ? DECK : kerb(s)(i, p) }));
+      if (PK && s < 0) continue; // the way into the park is open
       W.add(order(() => [s * (T.hw + 1.2), .03], p => [s * wall(p), 0], { ground: 'grass', real: R && 'grass', color: (i, p) => p.br || p.tn ? DECK : th.grass[i >> 2 & 1] }));
       W.add(order(p => [s * wall(p), 0], p => p.br ? [s * (wall(p) + .3), 0] : [s * (wall(p) + 9), -3.5], { ground: 'grass', real: R && 'grass', color: (i, p) => p.br ? DECK : th.land }));
       if (R) fence(s, wall); else W.add(ribbon(T, p => [s * wall(p), .28], p => [s * wall(p), .95], { side: true, color: i => id === 'city' ? (i % 6 < 3 ? '#ffc82e' : '#24262c') : (i % 10 === 0 ? '#d8322a' : th.rail) }));
@@ -110,25 +112,25 @@ const World = (() => {
       const n = Math.sin(x * .011 + 1) * Math.cos(z * .013) + .5 * Math.sin(x * .027 + z * .021), cx = x + 40, cz = z + (id === 'alps' || id === 'coast' ? 200 : -200), far = Math.max(0, Math.hypot(cx, cz) - 420);
       if (R && id === 'desert') return n * 4 + Math.min(1, far / 900) * 70 * fold(x * .0021, z * .0021);
       if (R && id === 'coast') { const wx = x + 40 * vn(x * .008, z * .008), k = s01((-390 - z) / 700), r = fold(wx * .0031, z * .0031) * .62 + fold(wx * .009 + 5, z * .009) * .28 + fold(wx * .024, z * .024 + 3) * .1; return 3 + n * 7 + k * (30 + 230 * r) - 24 * s01((z - 5) / 120) + (z > 1100 ? s01((z - 1100) / 300) * Math.max(0, fold(x * .0011 + 3, z * .0016) - .45) * 420 : 0); }
-      if (R && id === 'city') return z < -70 ? -9 : 0;
+      if (id === 'city' && T.park) return 0; if (R && id === 'city') return z < -70 ? -9 : 0;
       if (R) { const wx = x + 40 * vn(x * .008, z * .008), wz = z + 40 * vn(x * .008 + 9, z * .008), r = fold(wx * .0034, wz * .0034) * .6 + fold(wx * .0085 + 5, wz * .0085) * .27 + fold(wx * .021, wz * .021 + 3) * .13; return 4 + n * 8 + Math.min(1, far / 620) ** 1.15 * (60 + 300 * r) + Math.min(1, far / 200) * 10 * vn(x * .02, z * .02); }
       if (id === 'alps') return 4 + n * 9 + Math.min(260, far * .42) * (1 + .45 * Math.sin(x * .017) * Math.cos(z * .015)) + far * .1 * Math.abs(Math.sin(x * .045 + z * .03));
       if (id === 'desert') return n * 5 + far * .02;
       if (id === 'coast') return z > 40 ? -18 : 3 + n * 8 + (z < -480 ? Math.min(120, (-480 - z) * .4) : 0);
       return z < -70 ? -9 : 0;
     };
-    let height = (x, z, q = near(x, z)) => { const f = Math.min(1, Math.max(0, (q.d - 32) / 90)), u = f * f * (3 - 2 * f); const y = (q.y - 3) * (1 - u) + hills(x, z) * u, c = T.br ? s01((q.firm - 22) / 48) * (1 - s01((q.br - 110) / 90)) : 0; return c ? y + (Math.min(y, BED) - y) * c : y; }; // under a bridge there is a deep valley
+    let height = (x, z, q = near(x, z)) => { if (within(x, z)) return -4.5; const f = Math.min(1, Math.max(0, (q.d - 32) / 90)), u = f * f * (3 - 2 * f); const y = (q.y - 3) * (1 - u) + hills(x, z) * u, c = T.br ? s01((q.firm - 22) / 48) * (1 - s01((q.br - 110) / 90)) : 0; return c ? y + (Math.min(y, BED) - y) * c : y; }; // under a bridge there is a deep valley
     if (!PL) { // land
       const g = new THREE.PlaneGeometry(2200, 2200, R ? 230 : 150, R ? 230 : 150); g.rotateX(-Math.PI / 2); g.translate(-30, 0, id === 'alps' || id === 'coast' ? -200 : 200);
       if (R && id !== 'alps') { const q = g.attributes.position, cz = id === 'coast' ? -200 : 200, out = v => Math.abs(v) < 900 ? v : Math.sign(v) * (900 + (Math.abs(v) - 900) * 14); for (let i = 0; i < q.count; i++) q.setXYZ(i, out(q.getX(i) + 30) - 30, 0, out(q.getZ(i) - cz) + cz); }
       const p = g.attributes.position, col = [], c = new THREE.Color(), land = new THREE.Color(th.land), rock = new THREE.Color('#7d7f7c'), snow = new THREE.Color('#f5f8fa'), sand = new THREE.Color('#ead9a6');
       for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), y = height(x, z); p.setY(i, y); c.copy(land).multiplyScalar(.93 + rnd() * .12); if (id === 'alps' && y > 45) c.lerp(y > 105 + rnd() * 30 ? snow : rock, Math.min(1, (y - 45) / 25)); if (id === 'coast' && y < 0) c.lerp(sand, .9); if (T.br && id !== 'coast' && y < -8) c.lerp(id === 'alps' ? rock : C('#8f4a2a'), Math.min(1, (-8 - y) / 6)); if (R && id !== 'alps') c.set(th.land); col.push(c.r, c.g, c.b); }
-      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); if (R && (id === 'coast' || id === 'city' || T.br)) W.add(Land.sea(g, WATER, { coast: '#04283f', city: '#071a22', desert: '#1d3a30', alps: '#0a2c30' }[id], { coast: '#1f8f92', city: '#143338', desert: '#5d6a48', alps: '#2f6a62' }[id], clock));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); if (R && (id === 'coast' || id === 'city' && !PK || T.br)) W.add(Land.sea(g, WATER, { coast: '#04283f', city: '#071a22', desert: '#1d3a30', alps: '#0a2c30' }[id], { coast: '#1f8f92', city: '#143338', desert: '#5d6a48', alps: '#2f6a62' }[id], clock));
       const m = new THREE.Mesh(g, R ? Real.ground(std('#fff', 1), 'hills') : Models.ground(std('#fff', 1, 0, { vertexColors: true }), 'grass')); m.receiveShadow = true; m.renderOrder = 1; W.add(m);
     }
-    if (!R && (id === 'coast' || id === 'city' || T.br)) { const m = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), std({ city: '#10182e', alps: '#2b7f96', desert: '#3f8f8a' }[id] || '#1e8fae', .15, .3)); m.rotation.x = -Math.PI / 2; m.position.y = WATER; W.add(m); }
+    if (!R && (id === 'coast' || id === 'city' && !PK || T.br)) { const m = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), std({ city: '#10182e', alps: '#2b7f96', desert: '#3f8f8a' }[id] || '#1e8fae', .15, .3)); m.rotation.x = -Math.PI / 2; m.position.y = WATER; W.add(m); }
     // where the grandstands are: both sides of the start, and outside the sharpest corners
-    const stands = PL ? [] : [[-12, 1], [-3, 1], [6, 1], [-8, -1], [1, -1]], sharp = S.map((p, i) => i).filter(i => i > 30 && i < T.n - 40).sort((a, b) => Math.abs(S[b].k) - Math.abs(S[a].k)), zones = [0];
+    const stands = PL ? [] : [[-12, 1], [-3, 1], [6, 1], [-8, -1], [1, -1]].filter(q => !PK || q[1] > 0), sharp = S.map((p, i) => i).filter(i => i > 30 && i < T.n - 40).sort((a, b) => Math.abs(S[b].k) - Math.abs(S[a].k)), zones = [0];
     for (const i of sharp) {
       if (PL || stands.length >= 9) break; const p = S[i], s = p.k > 0 ? -1 : 1, w = s > 0 ? p.wr : p.wl; if ([-10, -5, 0, 5, 10].some(o => T.at(i + o).br || T.at(i + o).tn)) continue; if (zones.some(z => Math.abs(z - i) < 45)) continue;
       if ([-14, 0, 14].some(u => near(p.x + p.nx * s * (w + 15) + p.tx * u, p.z + p.nz * s * (w + 15) + p.tz * u).d < T.hw + 14)) continue;
@@ -166,12 +168,12 @@ const World = (() => {
       const bt = []; for (let i = 0; i < 90 && bt.length < 22; i++) { const x = -650 + rnd() * 1300, z = 120 + rnd() * 560, q = near(x, z); if (q.d > 45 && height(x, z, q) < -9) bt.push({ p: [x, WATER, z], r: rnd() * 6.28 }); } W.add(Land.boats(bt)); if (T.br) W.add(Land.cargo([{ p: [-60, WATER, 620], r: .2 }], rnd));
     }
     if (R && id === 'city') {
-      const tw = []; spots(230, 40, 330, (x, y, z, d) => { const w = 16 + rnd() * 16, dd = 16 + rnd() * 16, h = 16 + rnd() ** 2 * 110; if (d < Math.max(w, dd) * .72 + 22 || z < -60 || tw.some(e => Math.hypot(e.x - x, e.z - z) < (e.w + w) * .62)) return; tw.push({ x, y, z, w, d: dd, h, r: Math.round(rnd() * 3) * 1.5708 }); });
-      for (let i = 0; i < 150; i++) { const x = -1000 + rnd() * 2000, z = 420 + rnd() * 700, w = 26 + rnd() * 30; if (near(x, z).d > 330) tw.push({ x, y: 0, z, w, d: 24 + rnd() * 26, h: 40 + rnd() ** 2 * 190, r: 0 }); } const tg = Land.towers(tw, rnd); W.add(tg); nightly.push(d => { tg.lights.visible = d > .3; });
-      const con = []; for (let i = 0; i < 26; i++) for (let k = 0; k < 3; k++) { if (rnd() < .2) continue; const h = 1 + (rnd() * 4 | 0), x = -430 + i * 33 + (rnd() * 2 | 0) * 12.6, z = -46 - k * 5; if (near(x, z).d < 24) continue; for (let y = 0; y < h; y++) con.push({ p: [x, 1.3 + y * 2.62, z], s: [12.2, 2.6, 2.45], c: Land.CON[rnd() * 8 | 0] }); }
+      const tw = []; spots(230, 40, 330, (x, y, z, d) => { const w = 16 + rnd() * 16, dd = 16 + rnd() * 16, h = 16 + rnd() ** 2 * 110; if (d < Math.max(w, dd) * .72 + 22 || z < -60 && !PK || tw.some(e => Math.hypot(e.x - x, e.z - z) < (e.w + w) * .62)) return; tw.push({ x, y, z, w, d: dd, h, r: Math.round(rnd() * 3) * 1.5708 }); });
+      for (let i = 0; i < (PK ? 190 : 150); i++) { let x = -1000 + rnd() * 2000, z = 420 + rnd() * 700; if (PK) { const a = rnd() * 6.283, l = 1 + rnd() * .9; x = Math.cos(a) * 720 * l; z = Math.sin(a) * 560 * l; } const w = 26 + rnd() * 30; if (near(x, z).d > 330) tw.push({ x, y: 0, z, w, d: 24 + rnd() * 26, h: 40 + rnd() ** 2 * 190, r: 0 }); } const tg = Land.towers(tw, rnd); W.add(tg); nightly.push(d => { tg.lights.visible = d > .3; });
+      if (!PK) { const con = []; for (let i = 0; i < 26; i++) for (let k = 0; k < 3; k++) { if (rnd() < .2) continue; const h = 1 + (rnd() * 4 | 0), x = -430 + i * 33 + (rnd() * 2 | 0) * 12.6, z = -46 - k * 5; if (near(x, z).d < 24) continue; for (let y = 0; y < h; y++) con.push({ p: [x, 1.3 + y * 2.62, z], s: [12.2, 2.6, 2.45], c: Land.CON[rnd() * 8 | 0] }); }
       const quay = []; for (let x = -1000; x < 1000; x += 40) quay.push({ p: [x + 20, -5, -84], s: [40, 9.8, 30], c: '#8d8a84' }); W.add(Land.many(new THREE.BoxGeometry(1, 1, 1), Real.ground(std('#fff', .95), 'grass'), quay.map(q => ({ ...q, c: 0 }))), Land.many(new THREE.BoxGeometry(1, 1, 1), Land.skin('box'), con));
-      const cr = Land.cranes([-380, -250, -130, 60, 190, 330].map(x => ({ x, y: 0, z: -94 })), 1); W.add(cr, Land.cargo([{ p: [-300, WATER, -124], r: 0 }, { p: [130, WATER, -124], r: 3.1416 }, { p: [420, WATER, -330], r: .5 }], rnd)); nightly.push(d => { cr.lamp.color.set('#8d9096').lerp(C('#fff0d8').multiplyScalar(6), d); });
-      const pl = []; spots(130, 17, 34, (x, y, z) => { if (z > -36 && !tw.some(e => Math.hypot(e.x - x, e.z - z) < e.w * .75 + 3)) pl.push({ p: [x, y, z], s: .9 + rnd() * .5, cell: 3, flip: rnd() < .5, c: '#ffffff' }); }); W.add(Real.plants('med', pl, true));
+      const cr = Land.cranes([-380, -250, -130, 60, 190, 330].map(x => ({ x, y: 0, z: -94 })), 1); W.add(cr, Land.cargo([{ p: [-300, WATER, -124], r: 0 }, { p: [130, WATER, -124], r: 3.1416 }, { p: [420, WATER, -330], r: .5 }], rnd)); nightly.push(d => { cr.lamp.color.set('#8d9096').lerp(C('#fff0d8').multiplyScalar(6), d); }); }
+      const pl = []; spots(130, 17, 34, (x, y, z) => { if ((PK || z > -36) && !tw.some(e => Math.hypot(e.x - x, e.z - z) < e.w * .75 + 3)) pl.push({ p: [x, y, z], s: .9 + rnd() * .5, cell: 3, flip: rnd() < .5, c: '#ffffff' }); }); W.add(Real.plants('med', pl, true));
     }
     if (!R && id === 'desert') {
       const rock = [], cap = [], cac = [], arm = [];
@@ -195,14 +197,14 @@ const World = (() => {
     if (!R && id === 'city') {
       const win = canvasTex(128, 256, g => { g.fillStyle = '#000'; g.fillRect(0, 0, 128, 256); for (let y = 4; y < 256; y += 12) for (let x = 4; x < 128; x += 12) if (Math.random() < .42) { g.fillStyle = ['#ffd890', '#ffe9bf', '#a8d4ff', '#ffb469'][Math.random() * 4 | 0]; g.fillRect(x, y, 7, 7); } });
       const b = [], tops = [];
-      spots(230, 40, 330, (x, y, z, d) => { const w = 16 + rnd() * 16, dd = 16 + rnd() * 16, h = 18 + rnd() ** 2 * 120; if (d < Math.max(w, dd) * .72 + 22 || z < -60) return; b.push({ p: [x, y + h / 2 - 2, z], s: [w, h, dd], c: ['#3a4060', '#4a4358', '#30425a', '#564a50'][rnd() * 4 | 0] }); if (h > 70) tops.push({ p: [x, y + h - 1, z], s: [w + .5, 1.2, dd + .5], c: ['#ff4d6d', '#38d6ff', '#ffc82e'][rnd() * 3 | 0] }); });
+      spots(230, 40, 330, (x, y, z, d) => { const w = 16 + rnd() * 16, dd = 16 + rnd() * 16, h = 18 + rnd() ** 2 * 120; if (d < Math.max(w, dd) * .72 + 22 || z < -60 && !PK) return; b.push({ p: [x, y + h / 2 - 2, z], s: [w, h, dd], c: ['#3a4060', '#4a4358', '#30425a', '#564a50'][rnd() * 4 | 0] }); if (h > 70) tops.push({ p: [x, y + h - 1, z], s: [w + .5, 1.2, dd + .5], c: ['#ff4d6d', '#38d6ff', '#ffc82e'][rnd() * 3 | 0] }); });
       const box = new THREE.BoxGeometry(1, 1, 1), winM = std('#fff', .6, 0, { emissiveMap: win, emissive: '#fff', emissiveIntensity: .85 }); nightly.push(d => { winM.emissiveIntensity = .12 + .73 * d; });
       W.add(instances(box, winM, b), instances(box, new THREE.MeshBasicMaterial({ color: '#fff' }), tops, false));
       // cranes and ships on the water side
-      const cr = []; for (let i = 0; i < 7; i++) { const x = -420 + i * 140; cr.push({ p: [x - 6, 18, -95], s: [2, 48, 2] }, { p: [x + 6, 18, -95], s: [2, 48, 2] }, { p: [x, 42, -105], s: [3, 3, 62] }); }
+      if (!PK) { const cr = []; for (let i = 0; i < 7; i++) { const x = -420 + i * 140; cr.push({ p: [x - 6, 18, -95], s: [2, 48, 2] }, { p: [x + 6, 18, -95], s: [2, 48, 2] }, { p: [x, 42, -105], s: [3, 3, 62] }); }
       W.add(instances(box, std('#d86a2c', .8, 0, { emissive: '#d86a2c', emissiveIntensity: .12 }), cr));
       const con = []; for (let i = 0; i < 90; i++) { const x = -430 + rnd() * 860; con.push({ p: [x, 1.3 + (rnd() * 3 | 0) * 2.6 - 3, -42 - (rnd() * 3 | 0) * 4], s: [12, 2.6, 3], c: ['#b83a2e', '#2d6fa8', '#d9a02c', '#3c8a5c'][rnd() * 4 | 0] }); }
-      W.add(instances(box, std('#fff', .8), con));
+      W.add(instances(box, std('#fff', .8), con)); }
     }
     if (!PL) { // street lamps
       const box = new THREE.BoxGeometry(1, 1, 1), pole = [], lamp = [], pool = [], gap = id === 'city' ? 9 : 14;
@@ -257,7 +259,7 @@ const World = (() => {
     if (T.tn) Build.tunnel(T, W, id, th, nightly, rnd);
     // people standing behind the barriers around the whole track
     for (let i = 18; i < T.n - 14; i++) for (const s of [1, -1]) {
-      if (PL && T.def.zone[s > 0 ? 1 : 0][i] === '1') continue; if (s > 0 && pit(i - 2)) continue; if (Math.sin(i * .19 + s * 2) + Math.sin(i * .071 + s) < .55 || stands.some(([k, t]) => t === s && Math.abs(k - i) < 7)) continue;
+      if (PK && s < 0) continue; if (PL && T.def.zone[s > 0 ? 1 : 0][i] === '1') continue; if (s > 0 && pit(i - 2)) continue; if (Math.sin(i * .19 + s * 2) + Math.sin(i * .071 + s) < .55 || stands.some(([k, t]) => t === s && Math.abs(k - i) < 7)) continue;
       const p = S[i], w = s > 0 ? p.wr : p.wl; if ([-3, 0, 3].some(o => T.at(i + o).br || T.at(i + o).tn)) continue; if (near(p.x + p.nx * s * (w + 3), p.z + p.nz * s * (w + 3)).d < T.hw + 3) continue;
       for (let j = 0; j < 3; j++) { const o = 1 + rnd() * 1.8, u = (rnd() - .5) * 4; const x = p.x + p.nx * s * (w + o) + p.tx * u, z = p.z + p.nz * s * (w + o) + p.tz * u; fan(x, PL ? height(x, z) : p.y - o * .39, z, -Math.atan2(p.tz, p.tx) + (s > 0 ? Math.PI : 0)); }
     }
@@ -270,6 +272,7 @@ const World = (() => {
     }
     crowd.add(instances(flagGeo, jumpy(std('#fff', .8, 0, { side: THREE.DoubleSide }), .12), fans.filter(f => f.flag).map(f => ({ ...f, c: cols[rnd() * 6 | 0] }))));
     W.add(instances(new THREE.BoxGeometry(1, 1, 1), std('#8f9499', .9), seats), crowd);
+    const view = PK ? Park.build(T, W, { nightly, clock, bare: m => { if (R) Real.ground(m, 'road', { bare: true }); else Models.ground(m, 'road'); } }) : null;
     // change time of day and weather
     function mood(scene, sun, t, rain, wet) {
       const q = palette(th, t, rain); dome.paint(q); hemi.color.copy(q.hemi); hemi.intensity = q.amb; sun.color.copy(q.sun); sun.intensity = q.sunI;
@@ -280,7 +283,7 @@ const World = (() => {
         sun.color.lerp(C(LK.light[0]).lerp(C('#ff9450'), k), a); sun.intensity += (LK.light[1] * (1 - .33 * k) - sun.intensity) * a; hemi.intensity *= 1 - .92 * a; scene.fog.color.lerp(C(LK.haze).lerp(C('#c08a72'), k), a); scene.fog.near += (120 - scene.fog.near) * a; scene.fog.far += (2600 - scene.fog.far) * a; road.envMapIntensity = 1; }
       return q.dark;
     }
-    return { mood, real: R, near2, towns, fans: near3, stands, group: W, th, lamps, crowd, zones, people: fans.length, clock };
+    return { mood, view, real: R, near2, towns, fans: near3, stands, group: W, th, lamps, crowd, zones, people: fans.length, clock };
   }
   return { build, THEMES, sky, palette };
 })();

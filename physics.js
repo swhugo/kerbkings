@@ -1,6 +1,6 @@
 // Corsa Octane: cars, tracks, driving physics and computer drivers. No graphics in here, so it can be tested with node.
 (function (root) {
-  const G = 9.81, DS = 4, ND = typeof require !== 'undefined', ROADS = ND ? require('./steinhausen.js') : root.STEINHAUSEN, CENTRE = ND ? require('./zentrum.js') : root.ZENTRUM;
+  const G = 9.81, DS = 4, ND = typeof require !== 'undefined', ROADS = ND ? require('./steinhausen.js') : root.STEINHAUSEN, CENTRE = ND ? require('./zentrum.js') : root.ZENTRUM, STUNT = ND ? require('./stunt.js') : root.Stunt;
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
   const stopping = sp => Math.min(1.75, 1.25 * sp.brake); // how hard the brakes bite, for you and the computer drivers
@@ -45,7 +45,8 @@
   ];
   const UPGRADES = {
     engine: { name: 'Engine', text: 'more power' }, tyres: { name: 'Tyres', text: 'more grip' },
-    brakes: { name: 'Brakes', text: 'stop later' }, weight: { name: 'Light parts', text: 'less weight' }
+    brakes: { name: 'Brakes', text: 'stop later' }, weight: { name: 'Light parts', text: 'less weight' },
+    turbo: { name: 'Turbo', text: 'much more power', cost: 1.8 }, wing: { name: 'Wing', text: 'more grip, a little less top speed', cost: 1.3, looks: ['none', 'small', 'big', 'giant'] }
   };
   // the career: chapters with three events in any order, then a duel against the rival for a new car.
   // goal: place in a race, points in a drift, or the medal in a time trial (2 bronze, 1 silver, 0 gold). skill: easier opponents than the league has. cars: who is on the grid. lend: everybody drives this event in a borrowed car
@@ -101,13 +102,15 @@
       { name: 'The longest race', mode: 'race', track: 4, laps: 10, league: 2, goal: 2, cars: ['pfeil', 'nimbus', 'pfeil', 'kiwi', 'nimbus'], skill: [.84, .94], wear: true, weather: 'change', time: 'fast', pay: 80000 },
       { name: 'The last duel with Kaya', mode: 'race', track: 6, laps: 5, league: 2, goal: 1, lend: 'pfeil', time: 'sunset', pay: 100000, rival: { dr: 'kaya', car: 'pfeil', skill: .92 }, say: 'I trained the whole year for this. Show me what a legend can do.' }] }
   ];
-  const upgradePrice = (car, level) => Math.round((900 + car.price * .09) * (level + 1) / 100) * 100;
+  const upgradePrice = (car, level, k) => Math.round((900 + car.price * .09) * (level + 1) * (UPGRADES[k] && UPGRADES[k].cost || 1) / 100) * 100;
+  // gears: free to change. Short ones shoot off, long ones are for long straights
+  const GEARS = { short: { name: 'Short', text: 'quick start, less top speed', hp: 1.08, top: .9 }, '': { name: 'Normal', text: 'good for everything', hp: 1, top: 1 }, long: { name: 'Long', text: 'slow start, more top speed', hp: .95, top: 1.07 } };
 
   function spec(car, up = {}, driver) {
     const d = driver ? driver.b : {}, x = k => d[k] || 1;
-    const e = up.engine || 0, t = up.tyres || 0, b = up.brakes || 0, w = up.weight || 0;
-    const hp = car.hp * (1 + .08 * e) * x('hp');
-    return { hp, mass: car.mass * (1 - .04 * w) * x('mass'), grip: car.grip * (1 + .035 * t) * x('grip'), brake: car.brake * (1 + .06 * b) * x('brake'), top: car.top * Math.cbrt(1 + .08 * e) / 3.6 * x('top'), off: Math.min(.95, (car.off || .55) * x('off')), draft: d.draft || .75, ev: !!car.ev, hold: 1 + 1.3 * (car.price / 160000) ** .6 }; // hold: how much longer tyres and fuel hold out in a better car
+    const e = up.engine || 0, t = up.tyres || 0, b = up.brakes || 0, w = up.weight || 0, u = up.turbo || 0, f = up.wing || 0, g = GEARS[up.gears] || GEARS[''];
+    const more = 1 + .08 * e + .07 * u, hp = car.hp * more * g.hp * x('hp');
+    return { hp, mass: car.mass * (1 - .04 * w) * x('mass'), grip: car.grip * (1 + .035 * t + .022 * f) * x('grip'), brake: car.brake * (1 + .06 * b) * x('brake'), top: car.top * Math.cbrt(more) * g.top * (1 - .008 * f) / 3.6 * x('top'), off: Math.min(.95, (car.off || .55) * x('off')), draft: d.draft || .75, ev: !!car.ev, hold: 1 + 1.3 * (car.price / 160000) ** .6 }; // hold: how much longer tyres and fuel hold out in a better car
   }
   // numbers for the menus: seconds from 0 to 100 km/h, metres to stop from 100 km/h
   function figures(sp) {
@@ -224,7 +227,8 @@
       p.lk = Math.abs(Math.atan2(x1 * z2 - z1 * x2, x1 * x2 + z1 * z2)) / ((Math.hypot(x1, z1) + Math.hypot(x2, z2)) / 2);
     });
     for (const [a, b] of def.ice || []) for (let i = Math.round(a * n); i <= Math.round(b * n); i++) S[i % n].ice = .7;
-    return cache[key] = { def, key, pit, br: def.br, tn: def.tn, S, n, L, ds, hw: def.hw, at };
+    const T = cache[key] = { def, key, pit, br: def.br, tn: def.tn, S, n, L, ds, hw: def.hw, at };
+    if (def.park) { S.forEach(p => { p.wl = def.hw + 2; }); T.park = STUNT.make(T, api); } return T; // the stunt park has its own rules, see stunt.js
   }
 
   // how fast a car can be at every point of the line, and the lap time that gives
@@ -312,7 +316,8 @@
   function backwards(T, c, dt) { if (!T.land || c.ai || c.lap < 0) return; const v = c.vx * c.nz - c.vz * c.nx; c.rev = v < -2 ? (c.rev || 0) - v * dt : v > 1 ? 0 : c.rev || 0; if (c.rev > FAR) { c.rev = 0; sendBack(T, c, c.idx, 'turn'); } }
 
   function stepCar(T, c, dt) {
-    const I = c.inp, sp = c.spec, off = c.roam ? c.roam.off : Math.abs(c.lat) > c.hw + 1.2 && !paved(T, c) && !atGap(T, c), mu = sp.grip * G * c.tg * (off ? sp.off : 1) * (c.air ? .1 : 1); // in the air there is nothing to hold on to
+    if (T.park && T.park.move(c, dt)) return;
+    const I = c.inp, sp = c.spec, off = T.park ? false : c.roam ? c.roam.off : Math.abs(c.lat) > c.hw + 1.2 && !paved(T, c) && !atGap(T, c), mu = sp.grip * G * c.tg * (off ? sp.off : 1) * (c.air ? .1 : 1); // in the air there is nothing to hold on to
     let cs = Math.cos(c.h), sn = Math.sin(c.h), vf = c.vx * cs + c.vz * sn, vl = -c.vx * sn + c.vz * cs;
     const rate = (Math.abs(I.steer) < Math.abs(c.steer) || I.steer * c.steer < 0 ? 7 : 3.6) * dt;
     c.steer += clamp(I.steer - c.steer, -rate, rate);
@@ -350,7 +355,8 @@
       const now = Math.hypot(c.vx, c.vz), lost = sp0 - now; if (lost > 0 && now > 1) { const k = (now + lost * .75) / now; c.vx *= k; c.vz *= k; }
     }
     c.x += c.vx * dt; c.z += c.vz * dt; c.acc = a; c.beta = beta; scoreDrift(c, dt); c.speed = vf; c.off = off; c.braking = braking;
-    if (c.roam) roam(T, c, dt);
+    if (T.park) T.park.ground(c, dt);
+    else if (c.roam) roam(T, c, dt);
     else {
       locate(T, c); const w = c.lat > 0 ? c.wr : c.wl;
       if (Math.abs(c.lat) > w - 1 && !c.air && atGap(T, c)) { c.hit *= .9; if (Math.abs(c.lat) > w + .3) c.roam = { i: c.idx, x: c.x, z: c.z, way: 0, far: 0, off: false }; } else walls(c, T);
@@ -388,7 +394,7 @@
     }
   }
   function collide(a, b) {
-    if (Math.abs(a.x - b.x) + Math.abs(a.z - b.z) > 9) return;
+    if (Math.abs(a.x - b.x) + Math.abs(a.z - b.z) > 9 || a.flight || b.flight || a.ride || b.ride || Math.abs(a.y - b.y) > 1.5) return;
     for (const i of [1.15, -1.15]) for (const j of [1.15, -1.15]) {
       const dx = b.x + Math.cos(b.h) * j - a.x - Math.cos(a.h) * i, dz = b.z + Math.sin(b.h) * j - a.z - Math.sin(a.h) * i, d = Math.hypot(dx, dz);
       if (d > 2 || d < 1e-4) continue;
@@ -509,7 +515,7 @@
     ai.stuck = v < 2 && !c.serv ? ai.stuck + dt : 0;
     if (ai.stuck > 3) { ai.stuck = 0; rescue(T, c); }
   }
-  function rescue(T, c) { const lap = c.lap; place(T, c, c.idx * T.ds, 0); c.lap = lap; locate(T, c); c.vx = Math.cos(c.h) * 5; c.vz = Math.sin(c.h) * 5; }
+  function rescue(T, c) { if (T.park) return T.park.rescue(c); const lap = c.lap; place(T, c, c.idx * T.ds, 0); c.lap = lap; locate(T, c); c.vx = Math.cos(c.h) * 5; c.vz = Math.sin(c.h) * 5; }
   const makeAI = (T, c, skill) => { c.ai = { plan: speedPlan(T, c.spec, skill), shift: 0, wob: (Math.random() - .5) * 1.2, stuck: 0, side: 0, pace: 1 }; };
 
   // a car that stands on the track: the others see a yellow flag
@@ -523,7 +529,7 @@
   }
   function stepRace(R, dt) {
     const cars = R.cars.some(c => c.gone) ? R.cars.filter(c => !c.gone) : R.cars;
-    R.time += dt; weather(R, dt); flags(R, dt);
+    R.time += dt; weather(R, dt); flags(R, dt); if (R.T.park) R.T.park.tick(R, dt);
     for (const c of R.cars) {
       if (c.ai) { planPit(R, c); drive(R.T, c, cars, dt); }
       c.draft = false;
@@ -544,6 +550,6 @@
   }
   const order = R => [...R.cars].sort((a, b) => a.out || b.out ? (a.out && b.out ? b.out - a.out : a.out ? 1 : -1) : a.done && b.done ? a.done - b.done : a.done ? -1 : b.done ? 1 : b.prog - a.prog);
 
-  const api = { PIT, pitLane, paved, boxAt, bestTyre, CARS, DRIVERS, figures, TRACKS, CAREER, UPGRADES, upgradePrice, spec, buildTrack, lapEstimate, speedPlan, newCar, place, locate, fly, FAR, stepCar, stepRace, makeAI, rescue, order, wreckSide, clamp };
+  const api = { PIT, pitLane, paved, boxAt, bestTyre, CARS, DRIVERS, figures, TRACKS, CAREER, UPGRADES, GEARS, upgradePrice, spec, buildTrack, lapEstimate, speedPlan, newCar, place, locate, fly, FAR, stepCar, stepRace, makeAI, rescue, order, wreckSide, bump, clamp };
   if (typeof module !== 'undefined') module.exports = api; else root.P = api;
 })(this);
