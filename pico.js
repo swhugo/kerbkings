@@ -1,4 +1,4 @@
-// Kerb Kings: the fine parts of the cars: lamps, grilles, wheels, tyres, brakes, wings, trim. body() is only for the Pico 90
+// Corsa Octane: the fine parts of the cars: lamps, grilles, wheels, tyres, brakes, wings, trim. body() is only for the Pico 90
 const Pico = (() => {
   const tx = {}, PI = Math.PI; let mats = null;
   const paint = (k, w, h, draw) => { if (tx[k]) return tx[k]; const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; return tx[k] = t; };

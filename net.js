@@ -1,9 +1,9 @@
-// Kerb Kings: racing with friends over the internet. One player makes the race (the host), up to five friends join with a code.
+// Corsa Octane: racing with friends over the internet. One player makes the race (the host), up to five friends join with a code.
 // PeerJS helps the computers to find each other, after that they talk directly. No accounts, no chat.
 // Everybody drives their own car on their own computer. The host also drives the computer cars and passes everything on.
 const Net = (() => {
-  const V = 1, ROOM = 'kerbkings-race-', ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', MAX = 6, now = () => performance.now();
-  const N = { role: '', code: '', me: 0, players: [], opt: null, racing: false, clean: p => p, cleanOpt: o => o, on: {} };
+  const V = 2, ROOM = 'kerbkings-race-', ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', MAX = 6, now = () => performance.now();
+  const N = { role: '', code: '', me: 0, players: [], opt: null, racing: false, cup: null, clean: p => p, cleanOpt: o => o, cleanCup: c => c, on: {} };
   let peer = null, links = [], host = null, seq = 0, seen = 0, mine = null, beat = 0, round = 0, waiting = null, turn = 0;
   const call = (k, ...a) => { if (N.on[k]) N.on[k](...a); };
   const num = (x, m = 1e6) => typeof x === 'number' && isFinite(x) ? Math.max(-m, Math.min(m, x)) : 0;
@@ -14,7 +14,7 @@ const Net = (() => {
   const newCode = () => [...crypto.getRandomValues(new Uint8Array(5))].map(b => ABC[b % ABC.length]).join('');
 
   function quit() {
-    turn++; if (N.role === 'host') all({ k: 'bye' }); else send(host, { k: 'bye' }); clearInterval(beat); clearTimeout(waiting); const p = peer; peer = null; links = []; host = null; N.role = N.code = ''; N.players = []; N.racing = false; seen = 0;
+    turn++; if (N.role === 'host') all({ k: 'bye' }); else send(host, { k: 'bye' }); clearInterval(beat); clearTimeout(waiting); const p = peer; peer = null; links = []; host = null; N.role = N.code = ''; N.players = []; N.cup = null; N.racing = false; seen = 0;
     if (p) setTimeout(() => p.destroy(), 150); // the goodbye goes out first
   }
   function end(why) { const was = N.role; quit(); if (was) call('end', why); }
@@ -22,7 +22,7 @@ const Net = (() => {
   // ---------- the host ----------
   function lobby() { // tell everybody who is here
     N.players.forEach((p, i) => { let n = p.want, k = 2; while (N.players.some((q, j) => j < i && q.name === n)) n = p.want.slice(0, 12) + ' ' + k++; p.name = n; });
-    links.forEach(l => l.id && send(l.c, { k: 'lobby', n: ++seq, you: l.id, players: N.players, opt: N.opt, racing: N.racing })); call('change');
+    links.forEach(l => l.id && send(l.c, { k: 'lobby', n: ++seq, you: l.id, players: N.players, opt: N.opt, cup: N.cup, racing: N.racing })); call('change');
   }
   function gone(l) { if (!links.includes(l)) return; links = links.filter(x => x !== l); const p = N.players.find(p => p.id === l.id); N.players = N.players.filter(q => q !== p); setTimeout(() => l.c.close(), 200); if (p) { call('left', p); lobby(); check(); } }
   function heard(l, m) {
@@ -57,18 +57,18 @@ const Net = (() => {
   function go() { clearTimeout(waiting); waiting = null; const at = now() + 5500 + Math.random() * 2000; links.forEach(l => { if (l.inRace) send(l.c, { k: 'go', r: round, at }); }); call('go', at); }
   function launch(race) { round++; N.racing = true; N.selfReady = false; links.forEach(l => { l.ready = false; l.inRace = !!l.id; }); all({ k: 'load', r: round, race }); waiting = setTimeout(go, 75000); lobby(); call('start', race); }
   function ready() { if (N.role === 'host') { N.selfReady = true; check(); } else send(host, { k: 'ready', r: round }); }
-  function result(rows) { N.racing = false; all({ k: 'res', r: round, rows }); lobby(); }
+  function result(rows) { N.racing = false; all({ k: 'res', r: round, rows, cup: N.cup }); lobby(); }
 
   // ---------- a guest ----------
   // the clocks of two computers are different. The quickest answer of all shows best how much
   let best = []; const shift = () => best.length ? best.reduce((a, b) => b[0] < a[0] ? b : a)[1] : 0, ping = () => send(host, { k: 'ping', t: now() });
   function told(m) {
     if (!m || typeof m !== 'object') return; N.heard = now();
-    if (m.k === 'lobby') { if (!(m.n > seen) || !Array.isArray(m.players)) return; seen = m.n; N.me = num(m.you, 9); N.players = m.players.slice(0, MAX).map(p => ({ ...N.clean(p), id: num(p && p.id, 9) })); N.opt = N.cleanOpt(m.opt); N.racing = !!m.racing; if (waiting) { clearTimeout(waiting); waiting = null; call('in'); } call('change'); }
+    if (m.k === 'lobby') { if (!(m.n > seen) || !Array.isArray(m.players)) return; seen = m.n; N.me = num(m.you, 9); N.players = m.players.slice(0, MAX).map(p => ({ ...N.clean(p), id: num(p && p.id, 9) })); N.opt = N.cleanOpt(m.opt); N.cup = N.cleanCup(m.cup); N.racing = !!m.racing; if (waiting) { clearTimeout(waiting); waiting = null; call('in'); } call('change'); }
     else if (m.k === 'pong') { const r = now() - m.t; if (r >= 0 && r < 5000) { N.rtt = r; best.push([r, num(m.h, 1e12) - (m.t + r / 2)]); if (best.length > 60) best.splice(0, 20); } }
     else if (m.k === 'load') { round = num(m.r); call('start', m.race); } else if (m.k === 'go' && m.r === round) call('go', Math.max(now() - 4000, Math.min(now() + 9000, num(m.at, 1e12) - shift())));
     else if (m.k === 's' && m.r === round && Array.isArray(m.c)) call('snap', num(m.t), m.c.slice(0, MAX).filter(Array.isArray).map(a => state(a, num(a[0], 20))), 0);
-    else if (m.k === 'res' && m.r === round && Array.isArray(m.rows)) call('results', m.rows.slice(0, MAX).filter(Array.isArray).map(r => ({ slot: num(r[0], 20), t: num(r[1]), best: num(r[2]) || undefined })));
+    else if (m.k === 'res' && m.r === round && Array.isArray(m.rows)) { N.cup = N.cleanCup(m.cup); call('results', m.rows.slice(0, MAX).filter(Array.isArray).map(r => ({ slot: num(r[0], 20), t: num(r[1]), best: num(r[2]) || undefined }))); }
     else if (m.k === 'no') end(m.why === 'full' ? 'This race is full. Six players is the most.' : 'Your friend has another version of the game. Both of you: press Ctrl+F5 and try again.'); else if (m.k === 'bye') end('Your friend closed the race.');
   }
   async function join(code, profile) {

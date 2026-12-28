@@ -1,4 +1,4 @@
-// Kerb Kings: the things that stand in the desert, at the coast and in the harbour town
+// Corsa Octane: the things that stand in the desert, at the coast and in the harbour town
 const Land = (() => {
   const V = (x, y, z) => new THREE.Vector3(x, y, z), BOX = new THREE.BoxGeometry(1, 1, 1), std = Models.std;
   const vh = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); }, sm = t => t * t * (3 - 2 * t);

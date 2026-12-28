@@ -1,4 +1,4 @@
-// Kerb Kings: the pit crew. They wait at the box, lift the car, change the wheels, fill up fuel and repair.
+// Corsa Octane: the pit crew. They wait at the box, lift the car, change the wheels, fill up fuel and repair.
 const Crew = (() => {
   const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, ease = t => t * t * (3 - 2 * t), span = (t, a, b) => ease(clamp((t - a) / (b - a)));
   // a figure made of rounded limbs in one single mesh. S, the suit, takes the team colour
@@ -94,5 +94,5 @@ const Crew = (() => {
     C.clear = () => { scene.remove(g); hose.geometry.dispose(); c.mesh.userData.wheels.forEach(w => { w.spin.visible = true; }); };
     return C;
   }
-  return { make, mark };
+  return { make, mark, figure, limb, block, people };
 })();

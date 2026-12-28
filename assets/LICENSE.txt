@@ -4,6 +4,10 @@ fir: fir_sapling_medium   tuft: grass_medium_01
 sky_dry: syferfontein_18d_clear_puresky   sky_sea: kloofendal_48d_partly_cloudy_puresky
 red: red_sand   stony: red_laterite_soil_stones   sandrock: rock_face_03   sand: coast_sand_01   concrete: concrete_floor_worn_001
 dry: wild_rooibos_bush, searsia_lucida, quiver_tree_02 (cacti drawn by code)   med: island_tree_02, searsia_lucida, othonna_cerarioides (palms drawn by code)
+leaf: drawn by code
+steinhausen*, zentrum*, ../steinhausen.js and ../zentrum.js: made from open data of the Federal Office of Topography swisstopo
+(swissALTI3D, swissSURFACE3D Raster, SWISSIMAGE, swissBUILDINGS3D, swissALTIRegio, official street index), changed for the game. Source: swisstopo, https://www.swisstopo.admin.ch
+(zentrum: where the shops, banks, bakeries, the office, the kindergarten, the gym, the bus stops and the petrol station stand was looked up on OpenStreetMap, © OpenStreetMap contributors, https://www.openstreetmap.org/copyright. Shop and petrol station names and signs are invented.)
 
 PeerJS 1.5.5 (peerjs.min.js), https://peerjs.com
 Copyright (c) 2015 Michelle Bu and Eric Zhang, http://peerjs.com

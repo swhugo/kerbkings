@@ -1,4 +1,4 @@
-// Kerb Kings: people. A body is a list of round bones; clay() joins them into one smooth skin.
+// Corsa Octane: people. A body is a list of round bones; clay() joins them into one smooth skin.
 const Human = (() => {
   const PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z), lin = c => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; }, mix = (a, b, t) => a + (b - a) * t;
   // a bone: from a to b, thick ra at one end and rb at the other. t: what it is (skin, shirt...), w: how much it swings

@@ -1,4 +1,4 @@
-// Kerb Kings: the realistic look. Every landscape has its own sky, sun and ground. Photos of sky, road, grass, rock and trees, long shadows and a camera with bloom
+// Corsa Octane: the realistic look. Every landscape has its own sky, sun and ground. Photos of sky, road, grass, rock and trees, long shadows and a camera with bloom
 const Real = (() => {
   const tex = {}, SUN = new THREE.Vector3(.62, .3, .5).normalize();
   // u: where the sun is in the sky photo, sun: where it stands in the game (same height as in the photo), dust: at the edges of the road
@@ -9,12 +9,14 @@ const Real = (() => {
     coast: { sky: 'sky_sea', u: .595, sun: sunAt(47.9, .45, .8), land: '#5f7480', dust: [.24, .19, .125], need: ['grass', 'grass_n', 'sand', 'sandrock', 'concrete', 'med', 'med_a', 'tuft', 'tuft_a'], gain: .5, tint: [.72, .7, .66], light: ['#ffe6c6', 2.35], haze: '#7f9ab4' },
     city: { sky: 'sky_sea', u: .595, sun: sunAt(47.9, -.5, .7), land: '#4a4f55', dust: [.12, .115, .11], need: ['concrete', 'concrete_n', 'sand', 'sandrock', 'med', 'med_a'], gain: .5, tint: [.72, .7, .66], light: ['#ffe6c6', 2.2], haze: '#8394a4' }
   };
-  let now = 'alps'; const lamps = { on: { value: 0 }, set: { value: new THREE.Vector4(56, 100, 100, 6.5) } };
+  let now = 'alps'; const snow = { value: 0 }, lamps = { on: { value: 0 }, set: { value: new THREE.Vector4(56, 100, 100, 6.5) } };
   function use(theme) { now = theme; SUN.fromArray(LOOKS[theme].sun); }
   const Q = { high: { name: 'High', post: 4, far: 2048, near: 2048, tufts: 1, blur: 1 }, medium: { name: 'Medium', post: 2, far: 1024, near: 1024, tufts: .5, blur: 0 }, low: { name: 'Low', post: 0, far: 0, near: 1024, tufts: 0, blur: 0 } };
   const got = {}, L = new THREE.TextureLoader(), get = (n, srgb, rep = 1) => got[n] = got[n] || L.loadAsync('assets/' + n + '.jpg').then(t => { if (srgb) t.encoding = THREE.sRGBEncoding; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; tex[n] = t; });
-  const PLANT = /^(fir|tuft|dry|med)/, has = {};
+  const PLANT = /^(fir|tuft|dry|med|leaf)/, has = {};
   function need(theme) { const k = LOOKS[theme]; return Promise.all([get(k.sky, 0).then(() => { const t = tex[k.sky]; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.wrapT = THREE.ClampToEdgeWrapping; }), ...['road', 'road_n', 'road_r', ...k.need].map(n => get(n, !/_[nra]$/.test(n), !PLANT.test(n)))]).then(() => { has[theme] = true; }, () => { has[theme] = false; }); }
+
+  const leaf = () => Promise.all([get('leaf', true, false), get('leaf_a', false, false), get('concrete', true)]);
 
   // ---- sky photo. The picture keeps bright values as v / (1 + v), square root ----
   function sky(theme = now) {
@@ -30,7 +32,7 @@ const Real = (() => {
   }
 
   // ---- ground: photos laid over the world twice in different sizes, so you never see the same tile again ----
-  const HEAD = `varying vec3 vWp; uniform sampler2D tD, tN, tR, tE, tC; uniform vec3 uDust; uniform float uLamp; uniform vec4 uSet; \n` + Models.NOISE + `
+  const HEAD = `varying vec3 vWp; uniform sampler2D tD, tN, tR, tE, tC; uniform vec3 uDust; uniform float uLamp, uSnow; uniform vec4 uSet; \n` + Models.NOISE + `
     vec3 two(sampler2D t, vec2 p, float a, float b, float k){ return mix(texture2D(t, p * a).rgb, texture2D(t, mat2(.8, .6, -.6, .8) * p * b + .37).rgb, k); }
     vec3 gBump = vec3(0., 0., 1.); float gRough = 1., gHt = 0.; vec2 gGlow = vec2(0.);
     // street lamps: how much of their light falls here. uSet: gap, last lamp, length of the track, half width
@@ -52,7 +54,10 @@ const Real = (() => {
     #ifdef DESERT
     kC = mix(kC, uDust * .8, .34 * smoothstep(.4, .75, gF(kP * .09 + 2.))); // sand blown over the road
     #endif
+    #ifndef BARE
     float ln = min(kX, 1. - kX), paint = smoothstep(.009, .012, ln) * (1. - smoothstep(.031, .034, ln)) * smoothstep(.16, .34, gF(kP * 2.2) + .12 * kT.r - .04); kC = mix(kC, vec3(.62, .6, .55) * (.75 + .3 * gA), paint * .92); gRough = mix(gRough, .62, paint);
+    #endif
+    if (uSnow > .5) { float p = smoothstep(.12, .62, gF(kP * .16 + 5.) + .28 * gN(vec2(kX * 34., kV * .05)) - .45 * rub - .12); kC = mix(kC * .8, vec3(.56, .61, .69) * (.86 + .22 * gA), p * .85); gRough = mix(gRough, .8, p); }
     gGlow.x = lampAt(kV, (kX - .5) * 2. * uSet.w); diffuseColor.rgb = kC * diffuse;\n`;
   const GRASS = `
     vec2 kP = vWp.xz; float gD = length(vViewPosition), gK = exp(-gD * .02), gM = smoothstep(.3, .7, gN(kP * .17)), gA = gF(kP * .045);
@@ -62,6 +67,7 @@ const Real = (() => {
     #endif
     vec3 kC = vColor * mix(1., pow(kL, 1.15), .4 + .6 * gK) * (.72 + .56 * gA); kC = mix(kC, kT * vec3(.42, .62, .3), .3 * gK); kC = mix(kC, kC * vec3(1.3, 1.08, .72), smoothstep(.45, .8, gN(kP * .028 + 9.)) * .55); gBump = normalize(vec3(kN.xy * 1.5 * exp(-gD * .03), 1.));
     if (kerb > .5) { float st = step(.5, fract(vUv.y * 14. / 2.4)), w = gF(kP * 1.4); kC = mix(vec3(.42, .045, .03), vec3(.6, .57, .52), st) * (.5 + .7 * w); kC = mix(kC, vec3(.03), smoothstep(.5, .78, gN(vec2(vUv.x * 9., vUv.y * 3.)) * .7 + w * .45) * .75); gBump = normalize(vec3(0., sin(vUv.y * 14. * 6.2832 / .6) * .16 * exp(-gD * .05), 1.)); gRough = .75; }
+    if (uSnow > .5) { vec3 sn = vec3(.66, .71, .79) * (.86 + .2 * gA + .1 * (gN(kP * .6) - .5)); kC = mix(kC, sn, kerb > .5 ? .55 * smoothstep(.35, .7, gF(kP * .5)) : .95); gBump = normalize(gBump + vec3(0., 0., 1.6)); }
     #ifdef HILLS
     float kH = vWp.y, up = normalize(cross(dFdy(vWp), dFdx(vWp))).y; up = abs(up); vec3 kW = pow(abs(normalize(cross(dFdy(vWp), dFdx(vWp)))), vec3(3.)); kW /= kW.x + kW.y + kW.z;
     vec3 rk = texture2D(tR, vWp.zy * .021).rgb * kW.x + texture2D(tR, vWp.xz * .021).rgb * kW.y + texture2D(tR, vWp.xy * .021).rgb * kW.z; float rl = dot(rk, vec3(.3, .5, .2)) / .12; vec3 rk2 = texture2D(tR, vWp.xy * vec2(.0052, .0031) + vWp.z * .0021).rgb; rl *= .45 + .55 * dot(rk2, vec3(.3, .5, .2)) / .12;
@@ -113,7 +119,13 @@ const Real = (() => {
       #else
       vec3 c = mix(vec3(.185, .155, .115), vec3(.25, .215, .17), gF(vWp.xz * .03 + vWp.y * .04)) * (.35 + .7 * r);
       #endif
-      kC = mix(kC, c, a); gBump = mix(gBump, vec3(0., 0., 1.), a); gHt = r * a * .2 * exp(-gD * .004); }
+      kC = mix(kC, c, a); gBump = mix(gBump, vec3(0., 0., 1.), a); 
+      #ifdef COAST
+      gHt = r * a * .2 * exp(-gD * .02);
+      #else
+      gHt = r * a * .2 * exp(-gD * .004);
+      #endif
+      }
     #endif
     #ifndef HILLS
     #ifndef ROCKY
@@ -121,18 +133,18 @@ const Real = (() => {
     #endif
     #endif
     diffuseColor.rgb = kC * diffuse;\n`;
-  function ground(m, kind) { // kind: road, grass, kerb, hills
+  function ground(m, kind, opt = {}) { // kind: road, grass, kerb, hills
     const id = now, K = LOOKS[id], T = { alps: ['grass', 'grass_n', 'rock', 'rock', 'rock'], desert: ['red', 'red_n', 'sandrock', 'stony', 'concrete'], coast: ['grass', 'grass_n', 'sandrock', 'sand', 'concrete'], city: ['concrete', 'concrete_n', 'sandrock', 'sand', 'concrete'] }[id];
-    m.userData.real = true; m.vertexColors = kind !== 'road' && kind !== 'rock'; m.defines = { ...(m.defines || {}), USE_UV: '' }; if (kind === 'kerb') m.defines.KERB = ''; if (kind === 'hills') m.defines.HILLS = ''; if (kind === 'rock') m.defines.ROCKY = ''; m.defines[id.toUpperCase()] = ''; m.defines.DUST = id === 'desert' ? '.16' : '.06';
+    m.userData.real = true; m.vertexColors = kind !== 'road' && kind !== 'rock' && kind !== 'photo'; if (opt.bare) (m.defines = m.defines || {}).BARE = ''; if (opt.key === 'l') (m.defines = m.defines || {}).EDGE = ''; m.defines = { ...(m.defines || {}), USE_UV: '' }; if (kind === 'kerb') m.defines.KERB = ''; if (kind === 'hills') m.defines.HILLS = ''; if (kind === 'rock') m.defines.ROCKY = ''; m.defines[id.toUpperCase()] = ''; m.defines.DUST = id === 'desert' ? '.16' : '.06';
     m.onBeforeCompile = s => {
-      const r = kind === 'road'; const u = s.uniforms; u.tNoise = Models.noise; u.tD = { value: r ? tex.road : tex[T[0]] }; u.tN = { value: r ? tex.road_n : tex[T[1]] }; u.tR = { value: r ? tex.road_r : tex[T[2]] }; u.tE = { value: tex[T[3]] }; u.tC = { value: tex[T[4]] }; u.uDust = { value: new THREE.Color(...K.dust) }; u.uLamp = lamps.on; u.uSet = lamps.set;
-      s.vertexShader = 'varying vec3 vWp;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n { vec4 q = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\n q = instanceMatrix * q;\n#endif\n vWp = (modelMatrix * q).xyz; }');
-      s.fragmentShader = HEAD + s.fragmentShader.replace('#include <color_fragment>', (r ? ROAD : id === 'alps' ? GRASS : kind === 'rock' ? LAND.replace(/vColor/g, 'vec3(.3, .15, .08)') : LAND)).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .86, .68) * gGlow.x * uLamp;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * gRough;').replace('#include <normal_fragment_maps>', `
+      const r = kind === 'road'; const u = s.uniforms; u.tNoise = Models.noise; u.tD = { value: r ? tex.road : tex[T[0]] }; u.tN = { value: r ? tex.road_n : tex[T[1]] }; u.tR = { value: r ? tex.road_r : tex[T[2]] }; u.tE = { value: tex[T[3]] }; u.tC = { value: tex[T[4]] }; u.uDust = { value: new THREE.Color(...K.dust) }; u.uLamp = lamps.on; u.uSnow = snow; u.uSet = lamps.set; if (opt.set) opt.set(u);
+      s.vertexShader = 'varying vec3 vWp;\n#ifdef EDGE\nattribute float edge; varying float vEdge;\n#endif\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef EDGE\n vEdge = edge;\n#endif\n { vec4 q = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\n q = instanceMatrix * q;\n#endif\n vWp = (modelMatrix * q).xyz; }');
+      s.fragmentShader = '#ifdef EDGE\nvarying float vEdge;\n#endif\n' + (opt.head || '') + HEAD + s.fragmentShader.replace('#include <color_fragment>', (opt.code ? opt.code : r ? ROAD : id === 'alps' && kind !== 'rock' ? GRASS : kind === 'rock' ? LAND.replace(/vColor/g, 'vec3(.3, .15, .08)') : LAND)).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .86, .68) * gGlow.x * uLamp;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * gRough;').replace('#include <normal_fragment_maps>', `
         { vec3 wn = normalize((vec4(normal, 0.) * viewMatrix).xyz), t = normalize(cross(vec3(0., 0., 1.), wn)), b = cross(wn, t); normal = normalize((viewMatrix * vec4(t * gBump.x + b * gBump.y + wn * gBump.z, 0.)).xyz); }
         #if ( defined(HILLS) || defined(ROCKY) ) && !defined(ALPS)
         { vec3 sx = dFdx(vWp), sy = dFdy(vWp), wn = normalize((vec4(normal, 0.) * viewMatrix).xyz), a = cross(sy, wn), b = cross(wn, sx); float dt = dot(sx, a); vec3 g = sign(dt) * (dFdx(gHt) * a + dFdy(gHt) * b); normal = normalize((viewMatrix * vec4(normalize(abs(dt) * wn - g), 0.)).xyz); }
         #endif`);
-    }; m.customProgramCacheKey = () => 'real' + id + kind; return m;
+    }; m.customProgramCacheKey = () => 'real' + id + kind + (opt.key || '') + (opt.bare ? 'bare' : ''); return m;
   }
 
   // ---- plants: one flat picture each that always turns to the camera (and to the sun for its shadow) ----
@@ -146,8 +158,9 @@ const Real = (() => {
           vec3 pP = pO + pR * position.x * pS * length(instanceMatrix[0].xyz) / length(instanceMatrix[1].xyz) + vec3(0., position.y * pS, 0.);`)
         .replace('#include <project_vertex>', 'vec4 mvPosition = viewMatrix * vec4(pP, 1.); gl_Position = projectionMatrix * mvPosition;')
         .replace('#include <worldpos_vertex>', 'vec4 worldPosition = vec4(pP, 1.);')
-        .replace('#include <defaultnormal_vertex>', `vec3 nR = normalize(vec3(viewMatrix[0][0], 0., viewMatrix[2][0])), nF = normalize(vec3(viewMatrix[0][2], 0., viewMatrix[2][2])); vec3 transformedNormal = normalize((viewMatrix * vec4(nR * position.x / ${(W / 2).toFixed(2)} * ${fir ? '1.' : '.2'} + nF * ${fir ? '.55' : '.2'} + vec3(0., ${fir ? '.35' : '1.'}, 0.), 0.)).xyz);`);
-      s.fragmentShader = 'varying vec2 vPu;\n' + s.fragmentShader.replace('#include <alphamap_fragment>', `#include <alphamap_fragment>
+        .replace('#include <defaultnormal_vertex>', `vec3 nR = normalize(vec3(viewMatrix[0][0], 0., viewMatrix[2][0])), nF = normalize(vec3(viewMatrix[0][2], 0., viewMatrix[2][2])); vec3 transformedNormal = normalize((viewMatrix * vec4(nR * position.x / ${(W / 2).toFixed(2)} * ${kind === 'leaf' ? '.5' : fir ? '1.' : '.2'} + nF * ${fir ? '.55' : '.2'} + vec3(0., ${kind === 'leaf' ? '.35 + .06 * position.y' : fir ? '.35' : '1.'}, 0.), 0.)).xyz);`);
+      s.uniforms.uSnow = snow; s.fragmentShader = 'uniform float uSnow; varying vec2 vPu;\n' + s.fragmentShader.replace('#include <alphamap_fragment>', `#include <alphamap_fragment>
+        if (uSnow > .5) { float l = dot(diffuseColor.rgb, vec3(.3, .55, .15)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .68, .77), smoothstep(.035, .13, l) * .85); }
         { vec2 q = fwidth(vPu) * ${fir ? 'vec2(2560., 682.)' : 'vec2(1024., 416.)'}; diffuseColor.a *= 1. + .32 * max(0., log2(max(q.x, q.y))); diffuseColor.a = clamp((diffuseColor.a - .42) / max(fwidth(diffuseColor.a), .0001) + .5, 0., 1.); }`); };
     const map = tex[kind], al = tex[kind + '_a'], mat = new THREE.MeshStandardMaterial({ map, alphaMap: al, roughness: 1, alphaTest: .3, alphaToCoverage: true, side: THREE.DoubleSide }); mat.userData.real = true; mat.onBeforeCompile = patch; mat.customProgramCacheKey = () => 'plant' + kind;
     const m = new THREE.InstancedMesh(g, mat, Math.max(1, list.length)), o = new THREE.Object3D(), c = new THREE.Color(); m.count = list.length;
@@ -193,5 +206,5 @@ const Real = (() => {
     for (let i = chain.length - 1; i > 0; i--) { const u = mats.up.uniforms; u.t.value = chain[i].texture; u.px.value.set(1 / chain[i].width, 1 / chain[i].height); go(mats.up, chain[i - 1]); }
     const u = mats.end.uniforms, c = renderer.domElement, p = renderer.getPixelRatio(); u.t.value = rt.texture; u.b.value = chain[0].texture; u.ex.value = exposure; u.sp.value = speed; u.tt.value = performance.now() % 1000 / 1000; renderer.setRenderTarget(null); renderer.setViewport(0, 0, c.width / p, c.height / p); renderer.setScissor(0, 0, c.width / p, c.height / p); go(mats.end, null); renderer.autoClear = auto; renderer.shadowMap.autoUpdate = sh;
   }
-  return { need, has, use, LOOKS, lamps, get now() { return now; }, Q, SUN, sky, ground, plants, farSun, followSun, target, finish, tex };
+  return { need, leaf, has, use, LOOKS, lamps, snow, get now() { return now; }, Q, SUN, sky, ground, plants, farSun, followSun, target, finish, tex };
 })();

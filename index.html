@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<title>Kerb Kings</title>
+<title>Corsa Octane</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'><path fill='%23f4f1e8' d='M0 0h4v4H0z'/><path fill='%23d8322a' d='M0 0h2v2H0zM2 2h2v2H2z'/></svg>">
 <style>
 :root{--ink:#14171c;--paper:#f4f1e8;--red:#d8322a;--yel:#ffc82e;--mute:#a9adb3;--line:#ffffff24}
@@ -43,12 +43,13 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;margin:0}dt{color:va
 .msg{left:0;right:0;top:22%;text-align:center;font-size:46px;font-weight:700;line-height:1.15}.msg.up{top:14px}.half .msg.up{top:6px}.tick{font-variant-numeric:tabular-nums}.msg small{display:block;font-size:22px;font-weight:400}
 .pit{left:26px;top:92px;width:min(330px,92vw);background:#101216e8;padding:14px 16px;border-radius:6px;font-size:20px;text-shadow:none}.pit h3{color:var(--paper);font-weight:700;font-size:inherit}.pit{pointer-events:auto}.pit div{cursor:pointer}.pit div:hover{background:#ffffff28}
 .pit div{display:flex;justify-content:space-between;padding:5px 12px;border-radius:3px}.pit div.on{background:var(--yel);color:var(--ink);font-weight:700}.pit p{font-size:.8em;margin-top:8px}.half .pit{top:8px;font-size:16px;padding:8px 12px}.half .pit h3{margin-bottom:3px}.half .pit div{padding:2px 10px}.half .pit p{margin-top:2px}.half .pit{line-height:1.3}
+.flag{left:50%;top:18px;transform:translateX(-50%);background:var(--yel);color:var(--ink);font-weight:700;font-size:22px;padding:8px 18px;border-radius:4px;text-shadow:none;white-space:nowrap}.half .flag{top:8px;font-size:17px;padding:5px 12px}@media(max-width:760px){.flag{font-size:15px;top:64px}}
 .lights{left:50%;top:16px;transform:translateX(-50%);display:flex;gap:12px;background:#101216;padding:12px 16px;border-radius:6px}.lights i{width:46px;height:46px;border-radius:50%;background:#3a1512}.lights i.red{background:#ff2a1a;box-shadow:0 0 22px #ff2a1a}.lights i.green{background:#25e05a;box-shadow:0 0 22px #25e05a}.half .lights{top:8px;gap:8px;padding:8px 10px}.half .lights i{width:28px;height:28px}
 @media(max-width:760px){.lights{gap:7px;padding:8px 10px}.lights i{width:26px;height:26px}}
 .stat{left:204px;bottom:22px;display:grid;grid-template-columns:auto 110px;gap:5px 10px;align-items:center;font-size:17px}.stat i{height:9px;background:#0007}.stat i b{display:block;height:100%;background:var(--paper)}.stat i b.low{background:var(--red)}.stat em{grid-column:1/3;font-style:normal;color:var(--yel)}.half .stat{left:146px;bottom:12px;font-size:14px;grid-template-columns:auto 80px}.touch .stat{left:20px;bottom:auto;top:264px}
 .drift{left:0;right:0;bottom:20px;text-align:center;font-size:30px;color:var(--yel);font-weight:700}.drift b{font-size:46px}.half .drift{font-size:22px;bottom:10px}.half .drift b{font-size:32px}
 .half .pos{font-size:40px}.half .lap{top:58px}.half .spd b{font-size:48px}.half .map canvas{width:120px;height:106px}.half .msg{font-size:32px;top:16%}
-#cer{position:fixed;left:0;right:0;bottom:0;padding:26px 30px 28px 46px;background:linear-gradient(#14171c00,#14171ce0 55%);display:flex;justify-content:space-between;align-items:flex-end;gap:16px}#cer:before{content:"";position:absolute;left:0;bottom:0;width:16px;height:120px;background:repeating-linear-gradient(var(--red) 0 20px,var(--paper) 20px 40px)}#cer b{font-size:clamp(34px,6vw,58px);line-height:1;text-shadow:0 2px 8px #000a}#cer small{display:block;font-size:22px;font-weight:400;margin-top:8px;color:var(--yel)}
+.stat em.bad{color:#ff5a45}#out{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#14171ce0;padding:14px 20px;border-radius:6px;display:flex;gap:16px;align-items:center;font-size:18px;z-index:3}#cer{position:fixed;left:0;right:0;bottom:0;padding:26px 30px 28px 46px;background:linear-gradient(#14171c00,#14171ce0 55%);display:flex;justify-content:space-between;align-items:flex-end;gap:16px}#cer:before{content:"";position:absolute;left:0;bottom:0;width:16px;height:120px;background:repeating-linear-gradient(var(--red) 0 20px,var(--paper) 20px 40px)}#cer b{font-size:clamp(34px,6vw,58px);line-height:1;text-shadow:0 2px 8px #000a}#cer small{display:block;font-size:22px;font-weight:400;margin-top:8px;color:var(--yel)}
 #split{position:fixed;left:0;right:0;top:50%;height:6px;margin-top:-3px;background:repeating-linear-gradient(90deg,var(--red) 0 44px,var(--paper) 44px 88px)}
 #over{position:fixed;inset:0;background:#0c0e12b8;display:flex;align-items:center;justify-content:center;padding:16px}#over>div{background:var(--ink);padding:26px 30px;width:min(620px,100%);max-height:94vh;overflow:auto;display:grid;gap:16px;border-top:12px solid;border-image:repeating-linear-gradient(90deg,var(--red) 0 44px,var(--paper) 44px 88px) 12}
 html,body{overscroll-behavior:none;touch-action:manipulation;-webkit-touch-callout:none}
@@ -65,7 +66,9 @@ html,body{overscroll-behavior:none;touch-action:manipulation;-webkit-touch-callo
 <main id="menu"></main>
 <div id="over" hidden><div></div></div>
 <div id="load" hidden>Building the track…</div>
-<script src="three.min.js"></script><script src="physics.js"></script><script src="human.js"></script><script src="looks.js"></script><script src="cockpit.js"></script><script src="pico.js"></script><script src="models.js"></script><script src="crew.js"></script><script src="podium.js"></script><script src="real.js"></script><script src="land.js"></script>
-<script src="net.js"></script><script src="world.js"></script><script src="game.js"></script>
+<script src="three.min.js"></script><script src="steinhausen.js"></script><script src="zentrum.js"></script>
+<script src="physics.js"></script><script src="human.js"></script><script src="looks.js"></script><script src="cockpit.js"></script><script src="pico.js"></script><script src="mono.js"></script><script src="models.js"></script><script src="crew.js"></script><script src="podium.js"></script><script src="real.js"></script><script src="rescue.js"></script><script src="land.js"></script>
+<script src="net.js"></script><script src="build.js"></script><script src="place.js"></script>
+<script src="world.js"></script><script src="game.js"></script>
 </body>
 </html>
