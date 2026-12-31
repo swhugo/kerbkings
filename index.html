@@ -53,6 +53,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;margin:0}dt{color:va
 #split{position:fixed;left:0;right:0;top:50%;height:6px;margin-top:-3px;background:repeating-linear-gradient(90deg,var(--red) 0 44px,var(--paper) 44px 88px)}
 #over{position:fixed;inset:0;background:#0c0e12b8;display:flex;align-items:center;justify-content:center;padding:16px}#over>div{background:var(--ink);padding:26px 30px;width:min(620px,100%);max-height:94vh;overflow:auto;display:grid;gap:16px;border-top:12px solid;border-image:repeating-linear-gradient(90deg,var(--red) 0 44px,var(--paper) 44px 88px) 12}
 html,body{overscroll-behavior:none;touch-action:manipulation;-webkit-touch-callout:none}
+.wheel{position:absolute;border-radius:50%;touch-action:none;-webkit-user-select:none;user-select:none;cursor:grab}.wheel svg{width:100%;height:100%;display:block;pointer-events:none}.try{display:flex;align-items:center;gap:24px;flex-wrap:wrap}.try i{position:relative;flex:1;min-width:140px;height:12px;border-radius:6px;background:#ffffff24}.try i b{position:absolute;top:-6px;width:24px;height:24px;margin-left:-12px;border-radius:50%;background:var(--yel)}.wheely .half .stat{bottom:auto;top:170px}
 .tp{position:fixed;left:0;right:0;height:0}.tp button{position:absolute;width:84px;height:84px;border-radius:50%;background:#0008;border:2px solid #ffffff70;text-align:center;padding:0;font-size:15px;touch-action:none;-webkit-user-select:none;user-select:none}.tp button.down{background:var(--paper);color:var(--ink)}.tp button.s{width:auto;min-width:62px;height:44px;padding:0 12px;border-radius:22px}
 #load{position:fixed;inset:0;background:var(--ink);display:flex;align-items:center;justify-content:center;font-size:30px}
 .touch .map{bottom:auto;top:108px}.touch .spd{bottom:214px}.touch .half .map{top:78px}.touch .half .stat{left:20px;top:auto;bottom:112px}.touch .half .spd{bottom:112px}.touch .drift{bottom:120px}.touch .half .drift{bottom:60px}
@@ -67,8 +68,8 @@ html,body{overscroll-behavior:none;touch-action:manipulation;-webkit-touch-callo
 <div id="over" hidden><div></div></div>
 <div id="load" hidden>Building the track…</div>
 <script src="three.min.js"></script><script src="steinhausen.js"></script><script src="zentrum.js"></script>
-<script src="stunt.js"></script><script src="physics.js"></script><script src="human.js"></script><script src="looks.js"></script><script src="cockpit.js"></script><script src="pico.js"></script><script src="mono.js"></script><script src="models.js"></script><script src="crew.js"></script><script src="podium.js"></script><script src="real.js"></script><script src="rescue.js"></script><script src="land.js"></script>
+<script src="stunt.js"></script><script src="physics.js"></script><script src="human.js"></script><script src="looks.js"></script><script src="cockpit.js"></script><script src="pico.js"></script><script src="mono.js"></script><script src="models.js"></script><script src="crew.js"></script><script src="podium.js"></script><script src="real.js"></script><script src="rescue.js"></script><script src="land.js"></script><script src="strip.js"></script>
 <script src="net.js"></script><script src="build.js"></script><script src="place.js"></script>
-<script src="park.js"></script><script src="tune.js"></script><script src="world.js"></script><script src="game.js"></script>
+<script src="steer.js"></script><script src="park.js"></script><script src="tune.js"></script><script src="world.js"></script><script src="game.js"></script>
 </body>
 </html>

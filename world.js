@@ -67,12 +67,12 @@ const World = (() => {
   const flagGeo = (() => { const g = new THREE.Group(), m = std('#fff'); const p = new THREE.Mesh(new THREE.CylinderGeometry(.014, .014, 1.5, 6), m), f = new THREE.Mesh(new THREE.PlaneGeometry(1, .62, 10, 2), m); p.position.set(-.27, 2.25, .09); f.position.set(.24, 2.68, .09); g.add(p, f); Models.merge(g); return g.children[0].geometry; })();
   function build(T) {
     seed = 77 + T.n; if (typeof Build !== 'undefined') Build.calm.value = 0; const id = T.def.theme, R = !!Real.has[id]; Real.use(id); const LK = Real.LOOKS[id], th = R ? { ...THEMES[id], ...{ alps: { grass: ['#637a35', '#5a7031'], land: '#5d6f35', fog: '#b4c0cb' }, desert: { grass: ['#8c5c38', '#865735'], land: '#85552f', fog: '#c4b0a2' }, coast: { grass: ['#6b7434', '#656e30'], land: '#666d33', fog: '#b4c4d0' }, city: { grass: ['#555555', '#505050'], land: '#4c4c4c', fog: '#aab4bc' } }[id], dir: Real.SUN.toArray(), rail: '#a9adb0' } : { ...THEMES[id] }, W = new THREE.Group(), S = T.S;
-    const SNOW = !!T.def.snow; Real.snow.value = SNOW ? 1 : 0; if (SNOW) Object.assign(th, { grass: ['#e6edf3', '#dde6ee'], land: '#e2eaf1' });
-    const dome = sky(palette(th, 0)); dome.renderOrder = -2; W.add(dome); const photo = R ? Real.sky() : null; if (R) W.add(photo); const nightly = [];
+    const SNOW = !!T.def.snow, ST = !!T.def.strip; let strip = null; Real.snow.value = SNOW ? 1 : 0; if (SNOW) Object.assign(th, { grass: ['#e6edf3', '#dde6ee'], land: '#e2eaf1' });
+    const dome = ST ? Strip.sky() : sky(palette(th, 0)); dome.renderOrder = -2; W.add(dome); const photo = R ? Real.sky() : null; if (R) W.add(photo); const nightly = [];
     { const pos = []; for (let i = 0; i < 500; i++) { const a = rnd() * 6.283, h = .08 + rnd() * .9, r = Math.sqrt(1 - h * h); pos.push(Math.cos(a) * r * 2400, h * 2400, Math.sin(a) * r * 2400); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); const m = new THREE.Points(g, new THREE.PointsMaterial({ color: '#dfe6ff', size: 2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false })); m.renderOrder = -1; W.add(m); nightly.push((d, r) => { m.material.opacity = d * (1 - r) * .8; m.visible = d > .02; }); }
     const hemi = new THREE.HemisphereLight(th.sky[1], th.land, th.amb); W.add(hemi);
     const PL = R && T.def.place && Place.has(T.def.place); let land = null; const road = R ? Real.ground(std('#fff', .92), 'road', { bare: PL }) : Models.ground(std('#fff', .92, 0, { map: roadTex(th.night) }), 'road');
-    W.add(ribbon(T, p => [-p.hw, 0], p => [p.hw, 0], { mat: road }));
+    if (ST) Strip.wet(road); W.add(ribbon(T, p => [-p.hw, 0], p => [p.hw, 0], { mat: road }));
     for (const [a, b] of T.def.ice || []) W.add(ribbon(T, () => [-T.hw + .7, .02], () => [T.hw - .7, .02], { only: [Math.round(a * T.n), Math.round(b * T.n)], mat: std('#9cc4dc', .07, .1, { transparent: true, opacity: .62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) })); // blue ice
     const PIT = P.PIT, pit = i => T.pit && i * T.ds > PIT.e - 6 && i * T.ds < PIT.x, DECK = '#74777d';
     // steel rail on posts, and boards with adverts behind it here and there
@@ -93,6 +93,7 @@ const World = (() => {
       W.add(order(() => [s * T.hw, 0], () => [s * (T.hw + 1.2), .03], { ground: 'grass', real: R && 'kerb', color: (i, p) => p.br || p.tn ? DECK : kerb(s)(i, p) }));
       if (PK && s < 0) continue; // the way into the park is open
       W.add(order(() => [s * (T.hw + 1.2), .03], p => [s * wall(p), 0], { ground: 'grass', real: R && 'grass', color: (i, p) => p.br || p.tn ? DECK : th.grass[i >> 2 & 1] }));
+      if (ST) continue; // strip.js makes the wall and the pavement
       W.add(order(p => [s * wall(p), 0], p => p.br ? [s * (wall(p) + .3), 0] : [s * (wall(p) + 9), -3.5], { ground: 'grass', real: R && 'grass', color: (i, p) => p.br ? DECK : th.land }));
       if (R) fence(s, wall); else W.add(ribbon(T, p => [s * wall(p), .28], p => [s * wall(p), .95], { side: true, color: i => id === 'city' ? (i % 6 < 3 ? '#ffc82e' : '#24262c') : (i % 10 === 0 ? '#d8322a' : th.rail) }));
       if (!R) W.add(ribbon(T, p => [s * wall(p), -.1], p => [s * wall(p), .28], { side: true, color: () => '#5b5f63' }));
@@ -109,6 +110,7 @@ const World = (() => {
     // real mountains have ridges: noise folded over, three sizes
     const vh = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); }, vn = (x, z) => { const i = Math.floor(x), j = Math.floor(z), f = s01(x - i), g = s01(z - j); return (vh(i, j) * (1 - f) + vh(i + 1, j) * f) * (1 - g) + (vh(i, j + 1) * (1 - f) + vh(i + 1, j + 1) * f) * g; }, fold = (x, z) => (1 - Math.abs(2 * vn(x, z) - 1)) ** 1.6;
     const hills = (x, z) => {
+      if (ST) return Strip.hills(x, z);
       const n = Math.sin(x * .011 + 1) * Math.cos(z * .013) + .5 * Math.sin(x * .027 + z * .021), cx = x + 40, cz = z + (id === 'alps' || id === 'coast' ? 200 : -200), far = Math.max(0, Math.hypot(cx, cz) - 420);
       if (R && id === 'desert') return n * 4 + Math.min(1, far / 900) * 70 * fold(x * .0021, z * .0021);
       if (R && id === 'coast') { const wx = x + 40 * vn(x * .008, z * .008), k = s01((-390 - z) / 700), r = fold(wx * .0031, z * .0031) * .62 + fold(wx * .009 + 5, z * .009) * .28 + fold(wx * .024, z * .024 + 3) * .1; return 3 + n * 7 + k * (30 + 230 * r) - 24 * s01((z - 5) / 120) + (z > 1100 ? s01((z - 1100) / 300) * Math.max(0, fold(x * .0011 + 3, z * .0016) - .45) * 420 : 0); }
@@ -119,7 +121,7 @@ const World = (() => {
       if (id === 'coast') return z > 40 ? -18 : 3 + n * 8 + (z < -480 ? Math.min(120, (-480 - z) * .4) : 0);
       return z < -70 ? -9 : 0;
     };
-    let height = (x, z, q = near(x, z)) => { if (within(x, z)) return -4.5; const f = Math.min(1, Math.max(0, (q.d - 32) / 90)), u = f * f * (3 - 2 * f); const y = (q.y - 3) * (1 - u) + hills(x, z) * u, c = T.br ? s01((q.firm - 22) / 48) * (1 - s01((q.br - 110) / 90)) : 0; return c ? y + (Math.min(y, BED) - y) * c : y; }; // under a bridge there is a deep valley
+    let height = (x, z, q = near(x, z)) => { if (within(x, z)) return -4.5; if (ST) return hills(x, z); const f = Math.min(1, Math.max(0, (q.d - 32) / 90)), u = f * f * (3 - 2 * f); const y = (q.y - 3) * (1 - u) + hills(x, z) * u, c = T.br ? s01((q.firm - 22) / 48) * (1 - s01((q.br - 110) / 90)) : 0; return c ? y + (Math.min(y, BED) - y) * c : y; }; // under a bridge there is a deep valley
     if (!PL) { // land
       const g = new THREE.PlaneGeometry(2200, 2200, R ? 230 : 150, R ? 230 : 150); g.rotateX(-Math.PI / 2); g.translate(-30, 0, id === 'alps' || id === 'coast' ? -200 : 200);
       if (R && id !== 'alps') { const q = g.attributes.position, cz = id === 'coast' ? -200 : 200, out = v => Math.abs(v) < 900 ? v : Math.sign(v) * (900 + (Math.abs(v) - 900) * 14); for (let i = 0; i < q.count; i++) q.setXYZ(i, out(q.getX(i) + 30) - 30, 0, out(q.getZ(i) - cz) + cz); }
@@ -130,9 +132,9 @@ const World = (() => {
     }
     if (!R && (id === 'coast' || id === 'city' && !PK || T.br)) { const m = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), std({ city: '#10182e', alps: '#2b7f96', desert: '#3f8f8a' }[id] || '#1e8fae', .15, .3)); m.rotation.x = -Math.PI / 2; m.position.y = WATER; W.add(m); }
     // where the grandstands are: both sides of the start, and outside the sharpest corners
-    const stands = PL ? [] : [[-12, 1], [-3, 1], [6, 1], [-8, -1], [1, -1]].filter(q => !PK || q[1] > 0), sharp = S.map((p, i) => i).filter(i => i > 30 && i < T.n - 40).sort((a, b) => Math.abs(S[b].k) - Math.abs(S[a].k)), zones = [0];
+    const stands = PL || ST ? [] : [[-12, 1], [-3, 1], [6, 1], [-8, -1], [1, -1]].filter(q => !PK || q[1] > 0), sharp = S.map((p, i) => i).filter(i => i > 30 && i < T.n - 40).sort((a, b) => Math.abs(S[b].k) - Math.abs(S[a].k)), zones = [0];
     for (const i of sharp) {
-      if (PL || stands.length >= 9) break; const p = S[i], s = p.k > 0 ? -1 : 1, w = s > 0 ? p.wr : p.wl; if ([-10, -5, 0, 5, 10].some(o => T.at(i + o).br || T.at(i + o).tn)) continue; if (zones.some(z => Math.abs(z - i) < 45)) continue;
+      if (PL || ST || stands.length >= 9) break; const p = S[i], s = p.k > 0 ? -1 : 1, w = s > 0 ? p.wr : p.wl; if ([-10, -5, 0, 5, 10].some(o => T.at(i + o).br || T.at(i + o).tn)) continue; if (zones.some(z => Math.abs(z - i) < 45)) continue;
       if ([-14, 0, 14].some(u => near(p.x + p.nx * s * (w + 15) + p.tx * u, p.z + p.nz * s * (w + 15) + p.tz * u).d < T.hw + 14)) continue;
       stands.push([i, s]); zones.push(i);
     }
@@ -167,7 +169,7 @@ const World = (() => {
       spots(420, 21, 260, (x, y, z) => { if (!free(x, z, 9) || y < .5) return; const k = rnd(), cell = k < .5 ? 3 : k < .75 ? 4 : 5; pl.push({ p: [x, y, z], s: cell === 3 ? 1 + rnd() * .7 : cell === 4 ? .35 + rnd() * .3 : .45 + rnd() * .35, cell, flip: rnd() < .5, c: ['#ffffff', '#f4f0dc', '#e4e8cc'][rnd() * 3 | 0] }); }); W.add(Real.plants('med', pl, true));
       const bt = []; for (let i = 0; i < 90 && bt.length < 22; i++) { const x = -650 + rnd() * 1300, z = 120 + rnd() * 560, q = near(x, z); if (q.d > 45 && height(x, z, q) < -9) bt.push({ p: [x, WATER, z], r: rnd() * 6.28 }); } W.add(Land.boats(bt)); if (T.br) W.add(Land.cargo([{ p: [-60, WATER, 620], r: .2 }], rnd));
     }
-    if (R && id === 'city') {
+    if (R && id === 'city' && !ST) {
       const tw = []; spots(230, 40, 330, (x, y, z, d) => { const w = 16 + rnd() * 16, dd = 16 + rnd() * 16, h = 16 + rnd() ** 2 * 110; if (d < Math.max(w, dd) * .72 + 22 || z < -60 && !PK || tw.some(e => Math.hypot(e.x - x, e.z - z) < (e.w + w) * .62)) return; tw.push({ x, y, z, w, d: dd, h, r: Math.round(rnd() * 3) * 1.5708 }); });
       for (let i = 0; i < (PK ? 190 : 150); i++) { let x = -1000 + rnd() * 2000, z = 420 + rnd() * 700; if (PK) { const a = rnd() * 6.283, l = 1 + rnd() * .9; x = Math.cos(a) * 720 * l; z = Math.sin(a) * 560 * l; } const w = 26 + rnd() * 30; if (near(x, z).d > 330) tw.push({ x, y: 0, z, w, d: 24 + rnd() * 26, h: 40 + rnd() ** 2 * 190, r: 0 }); } const tg = Land.towers(tw, rnd); W.add(tg); nightly.push(d => { tg.lights.visible = d > .3; });
       if (!PK) { const con = []; for (let i = 0; i < 26; i++) for (let k = 0; k < 3; k++) { if (rnd() < .2) continue; const h = 1 + (rnd() * 4 | 0), x = -430 + i * 33 + (rnd() * 2 | 0) * 12.6, z = -46 - k * 5; if (near(x, z).d < 24) continue; for (let y = 0; y < h; y++) con.push({ p: [x, 1.3 + y * 2.62, z], s: [12.2, 2.6, 2.45], c: Land.CON[rnd() * 8 | 0] }); }
@@ -194,7 +196,7 @@ const World = (() => {
       for (let i = 0; i < 16; i++) { const x = -600 + rnd() * 1200, z = 130 + rnd() * 500, r = rnd() * 6; hull.push({ p: [x, -4, z], r, s: [8, 1.6, 2.4] }); sail.push({ p: [x, 2.8, z], r, c: rnd() < .5 ? '#fff' : '#f2a65a' }); }
       W.add(instances(new THREE.BoxGeometry(1, 1, 1), std('#fff', .6), hull), instances(tri, std('#fff', .9), sail));
     }
-    if (!R && id === 'city') {
+    if (!R && id === 'city' && !ST) {
       const win = canvasTex(128, 256, g => { g.fillStyle = '#000'; g.fillRect(0, 0, 128, 256); for (let y = 4; y < 256; y += 12) for (let x = 4; x < 128; x += 12) if (Math.random() < .42) { g.fillStyle = ['#ffd890', '#ffe9bf', '#a8d4ff', '#ffb469'][Math.random() * 4 | 0]; g.fillRect(x, y, 7, 7); } });
       const b = [], tops = [];
       spots(230, 40, 330, (x, y, z, d) => { const w = 16 + rnd() * 16, dd = 16 + rnd() * 16, h = 18 + rnd() ** 2 * 120; if (d < Math.max(w, dd) * .72 + 22 || z < -60 && !PK) return; b.push({ p: [x, y + h / 2 - 2, z], s: [w, h, dd], c: ['#3a4060', '#4a4358', '#30425a', '#564a50'][rnd() * 4 | 0] }); if (h > 70) tops.push({ p: [x, y + h - 1, z], s: [w + .5, 1.2, dd + .5], c: ['#ff4d6d', '#38d6ff', '#ffc82e'][rnd() * 3 | 0] }); });
@@ -215,6 +217,8 @@ const World = (() => {
       W.add(instances(new THREE.CylinderGeometry(.09, .13, 8.4, 6), std('#6b7080', .6), pole), instances(box, lampM, lamp, false), instances(pg, new THREE.MeshBasicMaterial({ map: glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), pool, false));
       const pools = W.children[W.children.length - 1]; nightly.push(d => { lampM.color.set('#8d9096').lerp(C(R ? '#ffd9a0' : '#ffe6b5').multiplyScalar(R ? 7 : 1), d); if (R) Real.lamps.on.value = d * (id === 'city' ? 2.6 : 1.9); Land.night.value = d; pools.material.opacity = d; pools.visible = d > .02; });
     }
+
+    if (ST) { strip = Strip.build(T, W, { rnd, ribbon, real: R, clock, near }); for (const o of [dome, photo, hemi, ...W.children.filter(o => o.isInstancedMesh && o.material.isMeshBasicMaterial)]) if (o) o.layers.enable(Strip.MIR); }
 
     // arrow boards on the outside of the corners
     const arrow = s => canvasTex(128, 128, g => { g.fillStyle = '#d8322a'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#fff'; g.lineWidth = 24; g.beginPath(); g.moveTo(64 - 24 * s, 14); g.lineTo(64 + 24 * s, 64); g.lineTo(64 - 24 * s, 114); g.stroke(); });
@@ -261,7 +265,7 @@ const World = (() => {
     for (let i = 18; i < T.n - 14; i++) for (const s of [1, -1]) {
       if (PK && s < 0) continue; if (PL && T.def.zone[s > 0 ? 1 : 0][i] === '1') continue; if (s > 0 && pit(i - 2)) continue; if (Math.sin(i * .19 + s * 2) + Math.sin(i * .071 + s) < .55 || stands.some(([k, t]) => t === s && Math.abs(k - i) < 7)) continue;
       const p = S[i], w = s > 0 ? p.wr : p.wl; if ([-3, 0, 3].some(o => T.at(i + o).br || T.at(i + o).tn)) continue; if (near(p.x + p.nx * s * (w + 3), p.z + p.nz * s * (w + 3)).d < T.hw + 3) continue;
-      for (let j = 0; j < 3; j++) { const o = 1 + rnd() * 1.8, u = (rnd() - .5) * 4; const x = p.x + p.nx * s * (w + o) + p.tx * u, z = p.z + p.nz * s * (w + o) + p.tz * u; fan(x, PL ? height(x, z) : p.y - o * .39, z, -Math.atan2(p.tz, p.tx) + (s > 0 ? Math.PI : 0)); }
+      for (let j = 0; j < 3; j++) { const o = 1 + rnd() * 1.8, u = (rnd() - .5) * 4; const x = p.x + p.nx * s * (w + o) + p.tx * u, z = p.z + p.nz * s * (w + o) + p.tz * u; fan(x, PL ? height(x, z) : ST ? .05 : p.y - o * .39, z, -Math.atan2(p.tz, p.tx) + (s > 0 ? Math.PI : 0)); }
     }
     const crowd = new THREE.Group(); fm = Human.crowdMat(clock), groups = new Map(), near3 = [];
     for (const f of fans) { const id = Math.floor(f.p[0] / 30) + '|' + Math.floor(f.p[2] / 30); if (!groups.has(id)) groups.set(id, []); groups.get(id).push(f); }
@@ -275,12 +279,13 @@ const World = (() => {
     const view = PK ? Park.build(T, W, { nightly, clock, bare: m => { if (R) Real.ground(m, 'road', { bare: true }); else Models.ground(m, 'road'); } }) : null;
     // change time of day and weather
     function mood(scene, sun, t, rain, wet) {
-      const q = palette(th, t, rain); dome.paint(q); hemi.color.copy(q.hemi); hemi.intensity = q.amb; sun.color.copy(q.sun); sun.intensity = q.sunI;
+      const q = palette(th, t, rain); if (!ST) dome.paint(q); hemi.color.copy(q.hemi); hemi.intensity = q.amb; sun.color.copy(q.sun); sun.intensity = q.sunI;
       scene.fog.color.copy(q.fog); scene.fog.near = (250 - 130 * q.dark) * (1 - .8 * rain); scene.fog.far = (1700 - 700 * q.dark) * (1 - .62 * rain);
       for (const m of [lane, yard]) { m.color.setScalar(1 - .42 * wet); m.roughness = .92 - .6 * wet; } road.color.setScalar(1 - .42 * wet); road.roughness = .92 - .66 * wet; road.envMapIntensity = .22 + .6 * wet; nightly.forEach(f => f(q.dark, rain));
-      if (R) { if (id === 'city') { const l = LK.sun, k = q.dark, s = Real.SUN.set(l[0] * (1 - k) - .28 * k, l[1] * (1 - k) + .94 * k, l[2] * (1 - k) + .2 * k).normalize(); if (th.dir.some((v, i) => Math.abs(v - s.getComponent(i)) > .02)) { th.dir = s.toArray(); W.userData.moved = true; } sun.intensity *= 1 - .45 * k; }
+      if (R && !ST) { if (id === 'city') { const l = LK.sun, k = q.dark, s = Real.SUN.set(l[0] * (1 - k) - .28 * k, l[1] * (1 - k) + .94 * k, l[2] * (1 - k) + .2 * k).normalize(); if (th.dir.some((v, i) => Math.abs(v - s.getComponent(i)) > .02)) { th.dir = s.toArray(); W.userData.moved = true; } sun.intensity *= 1 - .45 * k; }
         const a = (1 - rain) * (1 - Math.min(1, Math.max(0, (t - .55) / .25))), k = Math.min(1, t * 2), u = photo.material.uniforms; u.uA.value = a; u.uTint.value.setRGB(1 + .35 * k, 1 - .12 * k, 1 - .42 * k).multiplyScalar((1 - .35 * k) * (LK.gain || 1)); photo.visible = a > .01; W.userData.photo = a;
         sun.color.lerp(C(LK.light[0]).lerp(C('#ff9450'), k), a); sun.intensity += (LK.light[1] * (1 - .33 * k) - sun.intensity) * a; hemi.intensity *= 1 - .92 * a; scene.fog.color.lerp(C(LK.haze).lerp(C('#c08a72'), k), a); scene.fog.near += (120 - scene.fog.near) * a; scene.fog.far += (2600 - scene.fog.far) * a; road.envMapIntensity = 1; }
+      if (ST) return Strip.mood(strip, { scene, sun, hemi, dome, photo, th, LK, road, W }, t, rain, wet);
       return q.dark;
     }
     return { mood, view, real: R, near2, towns, fans: near3, stands, group: W, th, lamps, crowd, zones, people: fans.length, clock };

@@ -149,7 +149,10 @@
       pts: [[0,0],[200,0],[360,-5],[460,-60],[470,-160],[390,-230],[280,-210],[190,-150],[100,-190],[90,-290],[170,-360],[160,-450],[50,-490],[-70,-450],[-110,-350],[-60,-250],[-120,-160],[-230,-190],[-290,-290],[-400,-310],[-470,-220],[-450,-90],[-350,-10],[-170,0]] },
     // a real place in Switzerland, see steinhausen.js and place.js. way: the middle of the real streets, side: how much room there is beside them
     { id: 'steinhausen', name: 'Steinhausen Loop', theme: 'alps', hw: 4.2, hill: 0, price: 0, place: 'steinhausen', ...ROADS, text: 'Real roads, forest, houses and mountains in Zug. Source: swisstopo', pts: [] },
-    { id: 'zentrum', name: 'Steinhausen Village', theme: 'alps', hw: 4.2, hill: 0, price: 0, place: 'zentrum', ...CENTRE, text: 'One long lap through the village, past the shops, and home through the forest. Source: swisstopo', pts: [] }
+    { id: 'zentrum', name: 'Steinhausen Village', theme: 'alps', hw: 4.2, hill: 0, price: 0, place: 'zentrum', ...CENTRE, text: 'One long lap through the village, past the shops, and home through the forest. Source: swisstopo', pts: [] },
+    // sunset, neon and a wet road, see strip.js
+    { id: 'neon', name: 'Neon Boulevard', theme: 'city', strip: true, hw: 8.5, hill: 0, price: 0, text: 'Sunset by the sea, neon hotels, palms and a shiny wet road',
+      pts: [[0,0],[180,0],[340,0],[470,-5],[570,-50],[610,-140],[560,-225],[450,-250],[340,-215],[240,-185],[140,-215],[50,-270],[-60,-285],[-170,-250],[-260,-200],[-360,-200],[-460,-240],[-560,-215],[-610,-125],[-565,-40],[-460,-5],[-330,0],[-160,0]] }
   ];
 
   // hard tracks pay more: first prize for Rookie, Pro and Elite. The others pay what the league pays
@@ -162,7 +165,7 @@
   const PIT = { c: -70, e: 42, a: 92, b: 200, x: 258, first: 112, wall: 3.2, box: 11, v: 16.7 }, smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
   const pitLane = s => -2 + 8.6 * smooth((s - PIT.e) / 58) * (1 - smooth((s - 208) / 50));
   function buildTrack(def, pit = true) { // without pit stops there is no pit road at all
-    if (def.place) pit = false; const key = def.id + (pit ? '' : '-nopit'); if (cache[key]) return cache[key];
+    if (def.place || def.strip) pit = false; const key = def.id + (pit ? '' : '-nopit'); if (cache[key]) return cache[key];
     const P = def.pts, m = P.length, fine = [];
     for (let i = 0; i < m; i++) {
       const a = P[(i + m - 1) % m], b = P[i], c = P[(i + 1) % m], d = P[(i + 2) % m];
