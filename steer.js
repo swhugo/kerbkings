@@ -38,6 +38,22 @@ const Steer = (() => {
     el.turn = v => { if (id === null) { deg = v * TURN[feel()]; svg.style.transform = `rotate(${deg}deg)`; } };
     return el;
   }
-  return { WAYS, FEEL, tilt, ask, lean, lookTilt, wheel, onchange: f => { changed = f; } };
+
+  // a pedal like in a real car. A thumb on the upper half is full power, lower down is softer. With o.up there is a second plate above it (Drift):
+  // slide up from the pedal to it and back without lifting the thumb. set(power 0 to 1, upper plate true or false)
+  const HOLES = [[.25, .13], [.75, .13], [.5, .25], [.25, .38], [.75, .38], [.5, .51], [.25, .63], [.75, .63]], GAP = 12;
+  function pedal(o, set) {
+    const { w, h } = o, up = o.up ? o.uh + GAP : 0, el = document.createElement('div'), on = new Map(), r = Math.min(w, h) * .085, c = w * .15, cut = w * .42; el.className = 'ped'; el.style.cssText = `${o.css};width:${w}px;height:${h + up}px`;
+    const path = `M${c} 2H${w - c}Q${w - 2} 2 ${w - 2} ${c}V${h - c}Q${w - 2} ${h - 2} ${w - c} ${h - 2}H${cut}Q2 ${h - 2} 2 ${h - cut}V${c}Q2 2 ${c} 2Z`;
+    el.innerHTML = `${o.up ? `<b style="height:${o.uh}px">${o.up}</b>` : ''}<svg viewBox="0 0 ${w} ${h}" style="top:${up}px;height:${h}px" aria-hidden="true"><clipPath id="${o.id}"><path d="${path}"/></clipPath><path d="${path}" fill="#16181ccc"/><rect clip-path="url(#${o.id})" width="${w}" height="${h}" y="${h}" fill="${o.color}"/><path d="${path}" fill="none" stroke="#ffffffa0" stroke-width="3"/>${HOLES.map(([x, y]) => `<circle cx="${x * w}" cy="${y * h}" r="${r}" fill="#f4f1e8"/>`).join('')}<text x="${w * .56}" y="${h * .9}" text-anchor="middle" font-size="17" font-weight="700" fill="#f4f1e8">${o.name}</text></svg>`;
+    const bar = el.querySelector('rect'), plate = el.querySelector('b'), svg = el.querySelector('svg');
+    const show = () => { let v = 0, top = false; for (const p of on.values()) if (p.top) top = true; else v = Math.max(v, p.v); bar.setAttribute('y', h * (1 - v)); svg.classList.toggle('down', v > 0); if (plate) plate.classList.toggle('down', top); set(v, top); };
+    const at = (e, p) => { const y = e.clientY - el.getBoundingClientRect().y - up; if (up) p.top = p.top === undefined ? y < -GAP / 2 : p.top ? y < -2 : y < -GAP - 8; p.v = clamp(.3 + 1.4 * (1 - y / h), .3, 1); on.set(e.pointerId, p); show(); };
+    el.onpointerdown = e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch { } at(e, {}); };
+    el.onpointermove = e => { const p = on.get(e.pointerId); if (p) at(e, p); };
+    el.onpointerup = el.onpointercancel = el.onlostpointercapture = e => { if (on.delete(e.pointerId)) show(); };
+    return el;
+  }
+  return { WAYS, FEEL, tilt, ask, lean, lookTilt, wheel, pedal, onchange: f => { changed = f; } };
 })();
 if (typeof module !== 'undefined') module.exports = Steer;
