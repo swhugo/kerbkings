@@ -95,8 +95,8 @@
   addEventListener('keyup', e => { keys[e.code] = 0; }); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; if (G && !paused && !G.over && G.mode !== 'net') pause(); });
   for (const t of ['pointerdown', 'pointerup', 'click']) addEventListener(t, () => audioOn()); // an iPad only allows sound after the finger goes up
   // ---------- finger buttons (iPad): one set for each player ----------
-  let fingers = matchMedia('(pointer:coarse)').matches;
-  addEventListener('pointerdown', e => { const f = e.pointerType !== 'mouse'; if (f !== fingers) { fingers = f; if (G) pads(true); } }, true);
+  let fingers = matchMedia('(pointer:coarse)').matches, device = ''; // device: what you chose at the beginning, ipad or laptop
+  addEventListener('pointerdown', e => { const f = e.pointerType !== 'mouse' || device === 'ipad'; if (f !== fingers) { fingers = f; if (G) pads(true); } }, true);
   for (const t of ['touchstart', 'touchmove']) $('#touch').addEventListener(t, e => e.preventDefault(), { passive: false });
   const tapKey = code => { for (const t of ['keydown', 'keyup']) document.body.dispatchEvent(new KeyboardEvent(t, { code, bubbles: true })); };
   // how to steer with the fingers. Two players cannot tilt one iPad, and without the sensor the wheel takes over
@@ -416,10 +416,10 @@
   function pause() { if (!G || G.over) return; if (G.mode === 'net') { if (!over.hidden) return resume(); return panel(`<h2>Menu</h2><p>The race goes on! There is no pause when you race with friends.${Net.role === 'host' ? ' If you leave, the race ends for everybody.' : ''}</p><div class="row"><button class="go" data-a="resume">Keep racing</button>${fingers ? '<button data-a="steering">iPad steering</button>' : ''}<button data-a="home">Leave the race</button></div>`); } paused = true; panel(`<h2>Pause</h2>${G.stunt ? trickHelp() : ""}${keyHelp()}<div class="row"><button class="go" data-a="resume">Keep racing</button><button data-a="restart">Restart</button>${fingers ? '<button data-a="steering">iPad steering</button>' : ''}<button data-a="home">${G.mode === 'cup' ? 'Leave the cup' : 'Menu'}</button>${G.career ? '<button data-a="career">Career</button>' : ''}${G.test ? '<button data-a="garage">Back to the garage</button>' : ''}${G.gp ? '<button data-a="gp">Grand Prix</button>' : ''}</div>`); }
   function resume() { paused = false; over.hidden = true; steerPage = null; }
   // ---------- iPad steering: choose it in the menu or in the pause ----------
-  const steerHtml = () => {
-    const w = save.steer || 'buttons', t = Steer.tilt.state;
-    return `<h2>iPad steering</h2><p>How do you want to steer on the iPad?</p><div class="modes">${Steer.WAYS.map(([k, n, x]) => `<button class="${k === w ? 'on' : ''}" data-a="steer:${k}">${n}<small>${x}</small></button>`).join('')}</div>
-      ${w === 'buttons' ? '' : `<div><h3>How strong it steers</h3>${choice('feel', steerFeel(), Steer.FEEL)}</div><div><h3>Try it here</h3><div class="try"></div></div>`}
+  const steerHtml = (fresh, row) => { // fresh: nothing chosen yet
+    const w = save.steer || (fresh ? '' : 'buttons'), t = Steer.tilt.state;
+    return `<h2>iPad steering</h2><p>How do you want to steer on the iPad?</p><div class="modes">${Steer.WAYS.map(([k, n, x]) => `<button class="${k === w ? 'on' : ''}" data-a="steer:${k}">${n}<small>${x}</small></button>`).join('')}</div>${row}
+      ${!w || w === 'buttons' ? '' : `<div><h3>How strong it steers</h3>${choice('feel', steerFeel(), Steer.FEEL)}</div><div><h3>Try it here</h3><div class="try"></div></div>`}
       ${w !== 'tilt' ? '' : `<p>${t === 'ok' ? 'Turn the iPad to the left and to the right. The wheel in the picture must turn the same way.' : t === 'no' ? 'The iPad is not allowed to use its motion sensor. Close this page, open it again and tap Allow. Until then you steer with the wheel on the screen.' : t === 'none' ? (isSecureContext ? 'This device has no motion sensor. You steer with the wheel on the screen.' : 'Tilting only works in the online game, its address begins with https. Here you steer with the wheel on the screen.') : 'Tap Allow when the iPad asks you.'}</p>${t === 'ok' ? `<div class="row"><button class="${save.steerTurned ? 'on' : ''}" data-a="turned">${save.steerTurned ? 'Other way round: on' : 'It turns the wrong way'}</button></div><p>Tip: switch on the rotation lock of the iPad, so that the picture does not flip.</p>` : ''}<p>With two players on one iPad, both get a steering wheel on the screen.</p>`}`;
   };
   const steerActs = again => ({ steer: x => { save.steer = x; store(); if (x === 'tilt') Steer.ask(); again(); }, feel: x => { save.steerFeel = x; store(); again(); }, turned: () => { save.steerTurned = !save.steerTurned; store(); again(); } });
@@ -427,10 +427,21 @@
     const t = root.querySelector('.try'); if (!t) return; const bar = document.createElement('i'), live = document.createElement('b'); bar.append(live); let v = 0; const w = Steer.wheel('width:170px;height:170px;position:relative', steerFeel, x => { v = x; }); t.append(w, bar);
     const tick = () => { if (!t.isConnected) return; if (save.steer === 'tilt' && Steer.tilt.state === 'ok') { v = Steer.lookTilt(steerFeel(), save.steerTurned); w.turn(v); } live.style.left = 50 + v * 46 + '%'; requestAnimationFrame(tick); }; tick();
   }
-  function steerMenu() { steerPage = () => { if (!menu.hidden && menu.querySelector('[data-a^="steer:"]')) steerMenu(); }; page(steerHtml() + `<div class="row">${back}</div>`, { home, ...steerActs(steerMenu) }); steerTry(menu); }
-  function steerPause() { steerPage = () => { if (!over.hidden && box.querySelector('[data-a^="steer:"]')) steerPause(); }; panel(steerHtml() + '<div class="row"><button class="go" data-a="resume">Keep racing</button></div>'); steerTry(box); }
+  function steerMenu(first) {
+    const again = () => steerMenu(first); steerPage = () => { if (!menu.hidden && menu.querySelector('[data-a^="steer:"]')) again(); }; const fresh = first === true && !save.steer;
+    page(steerHtml(fresh, fresh ? `<div class="row"><button data-a="device">Back</button></div>` : `<div class="row"><button class="go" data-a="play">${first === true ? 'Play' : 'Done'}</button><button data-a="device">Back</button></div>`), { play: () => { first === true ? enter() : home(); setTimeout(() => { menu.scrollTop = 0; }); }, device: () => deviceMenu(first), ...steerActs(again) }); steerTry(menu);
+  }
+  // the first page: iPad or laptop. first: the game has just been opened
+  let enter = () => home();
+  const PAD = '<svg viewBox="0 0 120 80" aria-hidden="true"><rect x="8" y="6" width="104" height="68" rx="8" fill="none" stroke="currentColor" stroke-width="5"/><circle cx="60" cy="40" r="19" fill="none" stroke="currentColor" stroke-width="5"/><path d="M42 40H78M60 40V58" stroke="currentColor" stroke-width="5"/></svg>', LAP = '<svg viewBox="0 0 120 80" aria-hidden="true"><rect x="24" y="8" width="72" height="48" rx="4" fill="none" stroke="currentColor" stroke-width="5"/><path d="M6 68H114" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><path d="M40 24H80M40 36H68" stroke="currentColor" stroke-width="5"/></svg>';
+  function deviceMenu(first) {
+    steerPage = null; const b = (k, pic, n, x) => `<button class="${save.device === k ? 'on' : ''}" data-a="dev:${k}">${pic}${n}<small>${x}</small></button>`;
+    page(`<h1>Corsa Octane</h1><p>What are you playing on?</p><div class="dev">${b('ipad', PAD, 'iPad', 'You drive with your fingers')}${b('laptop', LAP, 'Laptop', 'You drive with the keys')}</div>${first === true ? '' : `<div class="row">${back}</div>`}`, { home, dev: x => { device = save.device = x; fingers = x === 'ipad'; store(); if (x === 'ipad') { if (save.steer === 'tilt') Steer.ask(); steerMenu(first); } else first === true ? enter() : home(); } });
+  }
+  function steerPause() { steerPage = () => { if (!over.hidden && box.querySelector('[data-a^="steer:"]')) steerPause(); }; panel(steerHtml(false, '<div class="row"><button class="go" data-a="resume">Keep racing</button></div>')); steerTry(box); }
   const keyHelp = () => two ? '<table><tr><th></th><th>Player 1 (top)</th><th>Player 2 (bottom)</th></tr><tr><td>Drive</td><td>W A S D</td><td>Arrow keys</td></tr><tr><td>Handbrake</td><td>Space</td><td>Enter or right Shift</td></tr><tr><td>Camera</td><td>C</td><td>.</td></tr><tr><td>Back on the road</td><td>R</td><td>,</td></tr></table><p>Esc pauses, M turns the sound on or off. Two gamepads work too.</p>'
     + '<p>To drift: steer, hold the handbrake, and stay on the gas. Let go of it to stop.</p>'
+    : device === 'ipad' ? '<p>To drift: steer and hold Drift. Let go to stop drifting. Reset puts you back on the road, View changes the camera.</p>'
     : '<dl><dt>Arrows or W A S D</dt><dd>Steer, gas and brake</dd><dt>Space</dt><dd>Handbrake. To drift: steer, hold it down, and stay on the gas. Let go to stop drifting</dd><dt>C</dt><dd>Change the camera</dd><dt>R</dt><dd>Back on the road</dd><dt>Esc</dt><dd>Pause</dd><dt>M</dt><dd>Sound on or off</dd><dt>iPad</dt><dd>Buttons for everything show up when you touch the screen</dd></dl>';
   box.onclick = e => { const a = e.target.closest('button')?.dataset.a; if (!a) return; const [k, x] = a.split(':'), sa = steerActs(() => { pads(true); steerPause(); }); if (sa[k]) return sa[k](x); if (a === 'steering') steerPause(); else if (a === 'resume') resume(); else if (a === 'home') home(); else if (a === 'next') cupRace(); else if (a === 'lobby') { leave(); lobbyMenu(); } else if (a === 'career') careerMenu(); else if (a === 'gp') { leave(); gpMenu(); } else if (a === 'gprace') { leave(); gpRace(); } else if (a === 'garage') { const id = G.test; leave(); garage(id); } else start(G.again); };
 
@@ -832,9 +843,9 @@
       <button data-a="garage">Garage<small>Buy new cars and paint them</small></button>
       <button data-a="tuning">Tuning garage<small>Turbo, wings, coloured wheels, lights and flames for your car</small></button>
       <button data-a="tracks">Tracks<small>Buy new tracks with the money you win</small></button>
-      <button data-a="ipad">iPad steering<small>${Steer.WAYS.find(w => w[0] === (save.steer || 'buttons'))[1]}. Choose buttons, a steering wheel or tilting</small></button>
+      <button data-a="ipad">iPad or laptop<small>${fingers ? 'Now: iPad, ' + Steer.WAYS.find(w => w[0] === (save.steer || 'buttons'))[1].toLowerCase().replace('ipad', 'iPad') : 'Now: laptop'}</small></button>
       <button data-a="secret">Secret code<small>Type in a code and get a present</small></button>
-      <button data-a="drivers">Driver<small>Choose one, or make your own</small></button></div>${keyHelp()}`, { career: careerMenu, gp: () => gpMenu(), race: raceMenu, friends: () => friendsMenu(), duo: duoMenu, cup: cupMenu, trial: trialMenu, drift: driftMenu, stunt: stuntMenu, tuning: () => tuning(save.cur), ipad: steerMenu, garage: () => garage(save.cur), tracks: tracksMenu, secret: () => codeMenu(), drivers: driverMenu });
+      <button data-a="drivers">Driver<small>Choose one, or make your own</small></button></div>${keyHelp()}`, { career: careerMenu, gp: () => gpMenu(), race: raceMenu, friends: () => friendsMenu(), duo: duoMenu, cup: cupMenu, trial: trialMenu, drift: driftMenu, stunt: stuntMenu, tuning: () => tuning(save.cur), ipad: () => deviceMenu(), garage: () => garage(save.cur), tracks: tracksMenu, secret: () => codeMenu(), drivers: driverMenu });
   }
   function driverMenu() { page(`<h2>Driver</h2><p>Every driver is a little better at one thing.</p>${driverCards(save.driver, 'mydriver')}<div class="row"><button class="go" data-a="make" ${save.custom.length > 5 ? 'disabled' : ''}>Make your own driver</button>${save.custom.some(d => d.id === save.driver) ? `<button data-a="edit">Change ${driverOf(save.driver).name}</button>` : ''}${back}</div>`,
     { ...pickers(driverMenu), edit: () => editDriver(driverOf(save.driver)), make: () => { const d = useSkill({ id: 'my' + Date.now(), name: 'New driver', skin: '#e3ae86', hair: '#4a3020', suit: '#2d6fa8', trim: '#ffc82e', long: 0 }, 'mira'); save.custom.push(d); DRIVERS.push(d); save.driver = d.id; store(); editDriver(d); } }); }
@@ -989,6 +1000,6 @@
   setInterval(() => { if (document.hidden && inNet() && !G.hold && !G.show) update(.05); }, 250); // the race goes on when you look at another window
 
   window.KK = { get G() { return G; }, save, start, results, tuning };
-  home(); requestAnimationFrame(frame);
-  { const m = /^#([A-Z0-9]{5})$/i.exec(location.hash); if (m) { fr.code = m[1].toUpperCase(); history.replaceState(null, '', location.pathname + location.search); friendsMenu(); } } // an invite link
+  home(); deviceMenu(true); requestAnimationFrame(frame);
+  { const m = /^#([A-Z0-9]{5})$/i.exec(location.hash); if (m) { fr.code = m[1].toUpperCase(); history.replaceState(null, '', location.pathname + location.search); enter = () => { enter = () => home(); friendsMenu(); }; } } // an invite link: first the device, then the race with friends
 })();

@@ -1,6 +1,6 @@
 // Corsa Octane: steering on the iPad. Three ways: buttons, a steering wheel under the thumb, or tilting the iPad
 const Steer = (() => {
-  const WAYS = [['buttons', 'Buttons', 'Left and Right, easy to start with'], ['wheel', 'Steering wheel', 'Turn a wheel on the screen with your thumb'], ['tilt', 'Tilt the iPad', 'Hold the iPad like a steering wheel and turn it']];
+  const WAYS = [['tilt', 'Tilt the iPad', 'Hold the iPad like a steering wheel and turn it'], ['wheel', 'Steering wheel', 'Turn a wheel on the screen with your thumb'], ['buttons', 'Buttons', 'Left and Right on the screen']];
   const FEEL = [['soft', 'Soft'], ['normal', 'Normal'], ['strong', 'Strong']], TURN = { soft: 150, normal: 110, strong: 75 }, LEAN = { soft: 45, normal: 32, strong: 21 }; // degrees until the wheels are turned all the way
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), D = Math.PI / 180;
   const tilt = { on: false, deg: 0, state: '' }; // state: '' not asked yet, wait, ok, no (not allowed), none (no sensor or no https)
